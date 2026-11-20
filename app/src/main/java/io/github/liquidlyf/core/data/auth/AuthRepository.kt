@@ -238,6 +238,18 @@ class FirebaseAuthRepository @Inject constructor(
                 }
             }
             user.reload().await()
+            // A50 (the maintainer's Google test): Firebase can mark the email unconfirmed when a
+            // password is added. The gate then shows Verify your email, which expects a mail on its
+            // way: send it now, as at sign-up, before the gate moves on (it would cancel this). A
+            // failed send leaves the password added; Verify's Resend is there.
+            if (auth.currentUser?.isEmailVerified == false) {
+                withContext(NonCancellable) {
+                    runCatching {
+                        auth.useAppLanguage()
+                        auth.currentUser?.sendEmailVerification()?.await()
+                    }
+                }
+            }
             AppResult.Success(publish()!!)
         } catch (e: CancellationException) {
             throw e

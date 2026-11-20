@@ -212,6 +212,42 @@ class SignInStoriesTest {
         auth.signOut()
     }
 
+    /**
+     * A50 (the maintainer's Google test on the live project): adding a password left the email
+     * unconfirmed and no mail was sent. The emulator keeps it confirmed, so the test unconfirms it
+     * first (as Firebase did), then checks the app sends the confirmation mail itself.
+     */
+    @Test
+    fun addPassword_unconfirmedAfterLinking_sendsTheConfirmationMail() = runBlocking<Unit> {
+        val gmail = "a50-$run@gmail.com"
+        val uid = signInGoogle("A50", "Continue with Google (new account)", "ga50$run", gmail)!!
+        setEmailVerified(uid, false)
+        auth.currentUser!!.reload().await()
+        val result = authRepository.addPassword(password)
+        val user = (result as io.github.liquidlyf.core.util.AppResult.Success).data
+        assertEquals(false, user.emailVerified)
+        assertEquals(true, user.hasPassword)
+        val sent = oobCodes().any { it.optString("email") == gmail && it.optString("requestType") == "VERIFY_EMAIL" }
+        assertEquals("the confirmation mail went to $gmail", true, sent)
+        auth.signOut()
+    }
+
+    /** The Auth emulator's admin API, as Firebase did on the live project. */
+    private suspend fun setEmailVerified(uid: String, verified: Boolean) = withContext(Dispatchers.IO) {
+        val url = URL("http://${BuildConfig.EMULATOR_HOST}:9099/identitytoolkit.googleapis.com/v1/projects/demo-liquidlyf/accounts:update")
+        val http = url.openConnection() as HttpURLConnection
+        try {
+            http.requestMethod = "POST"
+            http.doOutput = true
+            http.setRequestProperty("Authorization", "Bearer owner")
+            http.setRequestProperty("Content-Type", "application/json")
+            http.outputStream.use { it.write("""{"localId":"$uid","emailVerified":$verified}""".toByteArray()) }
+            check(http.responseCode == 200) { "Auth emulator refused: ${http.responseCode}" }
+        } finally {
+            http.disconnect()
+        }
+    }
+
     private companion object {
         const val TAG = "LLStories"
     }
