@@ -147,6 +147,49 @@ class AccountViewModelsTest {
     }
 
     @Test
+    fun `a Google-only account confirms with Google before deleting (A51)`() = test {
+        auth.signInWithGoogle("g1") // google-g1@example.test, no password
+        val uid = auth.authState.value!!.uid
+        val vm = DeleteAccountViewModel(auth, deleter, FakeSessionManager(SessionState.Ready(TestData.user(uid), TestData.profile(uid))))
+        assertFalse(vm.uiState.value.needsPassword)
+        // The word first.
+        assertFalse(vm.readyForGoogle())
+        assertTrue(vm.uiState.value.wordError)
+        vm.onWordChange("DELETE")
+        assertTrue(vm.readyForGoogle())
+        // Another Google account: says so, nothing starts.
+        vm.onGoogleResult(io.github.liquidlyf.core.data.auth.GoogleSignInResult.Token("someone-else"))
+        advanceUntilIdle()
+        assertEquals(R.string.add_password_wrong_account, vm.uiState.value.formError)
+        assertNull(deleter.pendingUid)
+        // The same one: the deletion starts.
+        assertTrue(vm.readyForGoogle())
+        vm.onGoogleResult(io.github.liquidlyf.core.data.auth.GoogleSignInResult.Token("g1"))
+        advanceUntilIdle()
+        assertEquals(uid, deleter.pendingUid)
+    }
+
+    @Test
+    fun `a stale Google-only sign-in at the last step, Google finishes it, no Retry (A51)`() = test {
+        auth.signInWithGoogle("g2")
+        val uid = auth.authState.value!!.uid
+        deleter.pendingUid = uid
+        deleter.failWith = AppError.RecentLoginRequired
+        val vm = DeletingAccountViewModel(auth, deleter, FakeSessionManager(SessionState.DeletingAccount(TestData.user(uid))))
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.needsGoogle)
+        assertFalse(vm.uiState.value.needsPassword)
+        assertEquals(R.string.error_recent_login_required, vm.uiState.value.error)
+
+        deleter.failWith = null
+        assertTrue(vm.onGoogleStarted())
+        vm.onGoogleResult(io.github.liquidlyf.core.data.auth.GoogleSignInResult.Token("g2"))
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.needsGoogle)
+        assertNull(deleter.pendingUid)
+    }
+
+    @Test
     fun `a stale sign-in asks for the password, then continues`() = test {
         val uid = signedIn()
         deleter.failWith = AppError.RecentLoginRequired

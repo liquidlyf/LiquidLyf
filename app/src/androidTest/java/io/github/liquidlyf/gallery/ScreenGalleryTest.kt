@@ -1328,6 +1328,14 @@ class ScreenGalleryTest {
             Shot("deleting-account", animated = true, content = deleting(null)),
             Shot("deleting-account-error", content = deleting(AppError.Network)),
             Shot("deleting-account-needs-password", content = deleting(AppError.RecentLoginRequired)),
+            // A51: a Google-only account finishes with Google.
+            Shot("deleting-account-needs-google") {
+                val vm = remember {
+                    val auth = FakeAuthRepository().apply { runBlocking { signInWithGoogle("nusrat") } }
+                    DeletingAccountViewModel(auth, FakeAccountDeleter().apply { failWith = AppError.RecentLoginRequired }, FakeSessionManager(SessionState.DeletingAccount(auth.authState.value!!)))
+                }
+                DeletingAccountRoute(viewModel = vm)
+            },
         )
     }
 

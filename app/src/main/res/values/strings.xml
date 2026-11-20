@@ -366,7 +366,9 @@
     <string name="deleting_step_offers_named">Removing your name and phone from your offers</string>
     <string name="deleting_step_private">Deleting contacts and messages</string>
     <string name="deleting_step_profile">Deleting your profile</string>
-    <string name="deleting_sign_in_again">For your safety, enter your password to finish deleting your account.</string>
+    <!-- A51: how to finish when Firebase wants a fresh sign-in (OK'd 23:01). -->
+    <string name="deleting_finish_password">To finish, enter your password.</string>
+    <string name="deleting_finish_google">To finish, confirm it\'s you with Google.</string>
     <string name="action_continue">Continue</string>
     <!-- Phase 3: Google sign-in -->
     <string name="action_continue_with_google">Continue with Google</string>

@@ -1,14 +1,17 @@
 package io.github.liquidlyf.feature.account
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,11 +28,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +47,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.liquidlyf.R
 import io.github.liquidlyf.core.data.account.DeletionStep
+import io.github.liquidlyf.core.data.auth.GoogleSignInResult
+import io.github.liquidlyf.core.data.auth.googleWebClientId
+import io.github.liquidlyf.core.data.auth.requestGoogleIdToken
 import io.github.liquidlyf.core.designsystem.LLIcons
 import io.github.liquidlyf.core.designsystem.Spacing
 import io.github.liquidlyf.core.designsystem.components.BloodGroupPicker
@@ -68,8 +77,10 @@ import io.github.liquidlyf.core.model.Gender
 import io.github.liquidlyf.feature.auth.AuthLayout
 import io.github.liquidlyf.feature.auth.FormError
 import io.github.liquidlyf.core.designsystem.currentAppLocale
+import io.github.liquidlyf.feature.auth.findActivity
 import io.github.liquidlyf.feature.profilesetup.AreaPickers
 import io.github.liquidlyf.feature.settings.ListMeDialog
+import kotlinx.coroutines.launch
 
 // ---- Change password ----
 
@@ -144,6 +155,8 @@ fun ChangePasswordRoute(onDone: () -> Unit, viewModel: ChangePasswordViewModel =
 fun DeleteAccountRoute(onBack: () -> Unit, viewModel: DeleteAccountViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val word = stringResource(R.string.delete_account_word)
+    // A51: a Google-only account confirms with Google, then the deletion starts.
+    val confirmWithGoogle = rememberGoogleConfirm(viewModel::onGoogleResult)
     AuthLayout(title = stringResource(R.string.title_delete_account), onBack = onBack) {
         Text(stringResource(R.string.delete_account_body), style = MaterialTheme.typography.bodyLarge)
         LLTextField(
@@ -169,7 +182,14 @@ fun DeleteAccountRoute(onBack: () -> Unit, viewModel: DeleteAccountViewModel = h
         }
         FormError(state.formError)
         OutlinedButton(
-            onClick = { viewModel.confirm() },
+            onClick = {
+                when {
+                    state.needsPassword -> viewModel.confirm()
+                    !viewModel.readyForGoogle() -> Unit
+                    confirmWithGoogle == null -> viewModel.googleUnavailable()
+                    else -> confirmWithGoogle()
+                }
+            },
             enabled = !state.working,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             modifier = Modifier.fillMaxWidth(),
@@ -184,6 +204,7 @@ fun DeleteAccountRoute(onBack: () -> Unit, viewModel: DeleteAccountViewModel = h
 @Composable
 fun DeletingAccountRoute(viewModel: DeletingAccountViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val confirmWithGoogle = rememberGoogleConfirm(viewModel::onGoogleResult)
     Surface(Modifier.fillMaxSize()) {
         Column(
             Modifier
@@ -209,11 +230,13 @@ fun DeletingAccountRoute(viewModel: DeletingAccountViewModel = hiltViewModel()) 
                     modifier = Modifier.widthIn(max = 480.dp),
                 )
             } else {
-                // P2-14: while the password is needed, one calm line (the red "sign in again" said the
-                // opposite); a wrong password still shows its error.
-                if (!(state.needsPassword && state.error == R.string.error_recent_login_required)) FormError(state.error)
+                // P2-14 / A51: while a fresh sign-in is needed, one calm line says how to finish (the
+                // red "sign in again" said the opposite), and no Retry: it can't help. A wrong
+                // password or Google account still shows its error.
+                val reauthLine = state.error == R.string.error_recent_login_required && (state.needsPassword || state.needsGoogle)
+                if (!reauthLine) FormError(state.error)
                 if (state.needsPassword) {
-                    Text(stringResource(R.string.deleting_sign_in_again), textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.deleting_finish_password), textAlign = TextAlign.Center)
                     LLTextField(
                         value = state.password,
                         onValueChange = viewModel::onPasswordChange,
@@ -222,10 +245,28 @@ fun DeletingAccountRoute(viewModel: DeletingAccountViewModel = hiltViewModel()) 
                         contentType = ContentType.Password,
                         modifier = Modifier.widthIn(max = 480.dp),
                     )
-                    LLPrimaryButton(text = stringResource(R.string.action_continue), onClick = viewModel::run, modifier = Modifier.widthIn(max = 480.dp))
+                    LLPrimaryButton(text = stringResource(R.string.action_delete_account), onClick = viewModel::run, modifier = Modifier.widthIn(max = 480.dp))
                     // P2-14: a way out. Signing out leads to Sign in, where "Forgot password?" resets it;
                     // after signing in again the deletion carries on.
                     TextButton(onClick = viewModel::signOutToSignInAgain) { Text(stringResource(R.string.action_forgot_password)) }
+                } else if (state.needsGoogle) {
+                    // A51: Google-only: confirm with Google here, and it finishes.
+                    Text(stringResource(R.string.deleting_finish_google), textAlign = TextAlign.Center)
+                    OutlinedButton(
+                        onClick = {
+                            when {
+                                !viewModel.onGoogleStarted() -> Unit
+                                confirmWithGoogle == null -> viewModel.googleUnavailable()
+                                else -> confirmWithGoogle()
+                            }
+                        },
+                        modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().heightIn(min = Spacing.minTouchTarget),
+                    ) {
+                        Image(painterResource(R.drawable.ic_google_g), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                        Text(stringResource(R.string.action_continue_with_google))
+                    }
+                    TextButton(onClick = viewModel::signOutToSignInAgain) { Text(stringResource(R.string.action_sign_out)) }
                 } else {
                     LLPrimaryButton(text = stringResource(R.string.action_retry), onClick = viewModel::run, modifier = Modifier.widthIn(max = 480.dp))
                     TextButton(onClick = viewModel::signOutToSignInAgain) { Text(stringResource(R.string.action_sign_out)) }
@@ -473,4 +514,15 @@ private fun PendingEmail(pending: String, current: String, resendIn: Int, onRese
             Text(if (resendIn > 0) stringResource(R.string.action_resend_in, resendIn) else stringResource(R.string.action_resend_email))
         }
     }
+}
+
+/** A51: Google's own account sheet, to confirm it's them; null when this build has no Google sign-in. */
+@Composable
+private fun rememberGoogleConfirm(onResult: (GoogleSignInResult) -> Unit): (() -> Unit)? {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    val webClientId = remember(context) { googleWebClientId(context) }
+    val scope = rememberCoroutineScope()
+    if (activity == null || webClientId == null) return null
+    return { scope.launch { onResult(requestGoogleIdToken(activity, webClientId)) } }
 }

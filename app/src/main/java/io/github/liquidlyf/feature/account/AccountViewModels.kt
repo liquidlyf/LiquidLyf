@@ -9,6 +9,7 @@ import io.github.liquidlyf.R
 import io.github.liquidlyf.core.data.account.AccountDeleter
 import io.github.liquidlyf.core.data.account.DeletionStep
 import io.github.liquidlyf.core.data.auth.AuthRepository
+import io.github.liquidlyf.core.data.auth.GoogleSignInResult
 import io.github.liquidlyf.core.data.geo.BdGeo
 import io.github.liquidlyf.core.data.geo.GeoRepository
 import io.github.liquidlyf.core.data.profile.ProfileRepository
@@ -182,6 +183,42 @@ class DeleteAccountViewModel @Inject constructor(
             session.refresh()
         }
     }
+
+    /**
+     * A51: a Google-only account confirms it's them with Google before deleting (Firebase deletes a
+     * sign-in only soon after it's used). True when the word is right and Google's sheet may open.
+     */
+    fun readyForGoogle(): Boolean {
+        val s = state.value
+        if (s.working) return false
+        val typed = s.word.trim()
+        val wordOk = typed.equals(DELETE_WORD, ignoreCase = true) || typed == DELETE_WORD_BN
+        if (!wordOk) {
+            state.update { it.copy(wordError = true) }
+            return false
+        }
+        state.update { it.copy(working = true, formError = null) }
+        return true
+    }
+
+    fun onGoogleResult(result: GoogleSignInResult) {
+        val uid = auth.authState.value?.uid ?: return
+        when (result) {
+            is GoogleSignInResult.Token -> viewModelScope.launch {
+                val reauth = auth.reauthenticateWithGoogle(result.idToken)
+                if (reauth is AppResult.Failure) {
+                    state.update { it.copy(working = false, formError = reauth.error.googleConfirmText()) }
+                    return@launch
+                }
+                deleter.start(uid)
+                session.refresh()
+            }
+            else -> state.update { it.copy(working = false, formError = result.failureText()) }
+        }
+    }
+
+    /** No Google sign-in in this build (the demo flavor): nothing to confirm with. */
+    fun googleUnavailable() = state.update { it.copy(working = false, formError = R.string.add_password_no_google) }
 }
 
 // ---- Delete account: running and resuming ----
@@ -190,8 +227,10 @@ data class DeletingUiState(
     val step: DeletionStep? = null,
     val running: Boolean = true,
     @StringRes val error: Int? = null,
-    /** Firebase wants a fresh sign-in before deleting the account itself. */
+    /** Firebase wants a fresh sign-in before deleting the account itself: the password… */
     val needsPassword: Boolean = false,
+    /** …or, for a Google-only account, Google (A51). */
+    val needsGoogle: Boolean = false,
     val password: String = "",
 )
 
@@ -230,6 +269,7 @@ class DeletingAccountViewModel @Inject constructor(
                         running = false,
                         error = result.error.messageRes,
                         needsPassword = result.error == AppError.RecentLoginRequired && auth.authState.value?.hasPassword == true,
+                        needsGoogle = result.error == AppError.RecentLoginRequired && auth.authState.value?.hasPassword == false,
                     )
                 }
             }
@@ -237,7 +277,33 @@ class DeletingAccountViewModel @Inject constructor(
         }
     }
 
-    /** Google-only accounts can't re-enter a password: sign in again, and the deletion resumes. */
+    /** A51: Google's sheet opens (unless already working). */
+    fun onGoogleStarted(): Boolean {
+        if (state.value.running) return false
+        state.update { it.copy(running = true, error = null) }
+        return true
+    }
+
+    /** A51: confirmed with Google, the deletion finishes; a wrong account or a cancel says so. */
+    fun onGoogleResult(result: GoogleSignInResult) {
+        when (result) {
+            is GoogleSignInResult.Token -> viewModelScope.launch {
+                val reauth = auth.reauthenticateWithGoogle(result.idToken)
+                if (reauth is AppResult.Failure) {
+                    state.update { it.copy(running = false, error = reauth.error.googleConfirmText()) }
+                    return@launch
+                }
+                state.update { it.copy(needsGoogle = false) }
+                run()
+            }
+            GoogleSignInResult.Cancelled -> state.update { it.copy(running = false, error = R.string.error_recent_login_required) }
+            else -> state.update { it.copy(running = false, error = result.failureText()) }
+        }
+    }
+
+    fun googleUnavailable() = state.update { it.copy(running = false, error = R.string.add_password_no_google) }
+
+    /** The way out: sign in again (Google, or "Forgot password?"), and the deletion resumes. */
     fun signOutToSignInAgain() {
         viewModelScope.launch { session.signOut() }
     }
@@ -517,6 +583,17 @@ class EditProfileViewModel @Inject constructor(
  */
 @StringRes
 private fun AppError.passwordBoxText(): Int = if (this == AppError.InvalidCredentials) R.string.error_wrong_password else messageRes
+
+/** A51: a different Google account than the signed-in one comes back as InvalidCredentials. */
+@StringRes
+private fun AppError.googleConfirmText(): Int = if (this == AppError.InvalidCredentials) R.string.add_password_wrong_account else messageRes
+
+@StringRes
+private fun GoogleSignInResult.failureText(): Int? = when (this) {
+    GoogleSignInResult.NoAccount -> R.string.error_google_no_account
+    GoogleSignInResult.Failed -> R.string.error_google_failed
+    else -> null
+}
 
 /** D34: as the confirm-email page ([VerifyEmailViewModel.COOLDOWN_SECONDS]). */
 private const val RESEND_WAIT_SECONDS = VerifyEmailViewModel.COOLDOWN_SECONDS
