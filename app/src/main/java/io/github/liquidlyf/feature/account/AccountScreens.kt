@@ -246,9 +246,10 @@ fun DeletingAccountRoute(viewModel: DeletingAccountViewModel = hiltViewModel()) 
                         modifier = Modifier.widthIn(max = 480.dp),
                     )
                     LLPrimaryButton(text = stringResource(R.string.action_delete_account), onClick = viewModel::run, modifier = Modifier.widthIn(max = 480.dp))
-                    // P2-14: a way out. Signing out leads to Sign in, where "Forgot password?" resets it;
-                    // after signing in again the deletion carries on.
-                    TextButton(onClick = viewModel::signOutToSignInAgain) { Text(stringResource(R.string.action_forgot_password)) }
+                    // P2-14: a way out, "Sign out" as on the Google version (the maintainer, 21 Nov: the
+                    // words must match the action). Sign in has "Forgot password?"; after signing in
+                    // again the deletion carries on.
+                    TextButton(onClick = viewModel::signOutToSignInAgain) { Text(stringResource(R.string.action_sign_out)) }
                 } else if (state.needsGoogle) {
                     // A51: Google-only: confirm with Google here, and it finishes.
                     Text(stringResource(R.string.deleting_finish_google), textAlign = TextAlign.Center)
