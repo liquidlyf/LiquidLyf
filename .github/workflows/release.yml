@@ -91,21 +91,10 @@ jobs:
         run: rm -f "$RUNNER_TEMP/release.jks" app/src/prod/google-services.json
 
       # 4. Only the published key: anything else (a wrong secret, a swapped key) stops here.
+      #    Release #1 stopped here with an empty digest and no reason: the script prints apksigner's
+      #    whole output, accepts any signer's digest line and tries each build-tools, newest first.
       - name: The signing certificate must be the published one
-        run: |
-          if grep -q '^NOT-SET' .github/ci/release-cert-sha256.txt; then
-            echo "::error::The release key's SHA-256 isn't in .github/ci/release-cert-sha256.txt yet (Phase 10.1)"
-            exit 1
-          fi
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
-          expected="$(grep -v '^#' .github/ci/release-cert-sha256.txt | tr -d ' :\n' | tr 'A-F' 'a-f')"
-          actual="$("$apksigner" verify --print-certs app/build/outputs/apk/prod/release/app-prod-release.apk \
-            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-          echo "signed with SHA-256 $actual"
-          if [ "$actual" != "$expected" ]; then
-            echo "::error::The APK isn't signed with the published release key (.github/ci/release-cert-sha256.txt: $expected)"
-            exit 1
-          fi
+        run: bash app/scripts/check_release_cert.sh app/build/outputs/apk/prod/release/app-prod-release.apk .github/ci/release-cert-sha256.txt
 
       # 5. The files people download: always LiquidLyf.apk, so releases/latest/download/LiquidLyf.apk never changes.
       - name: LiquidLyf.apk, SHA256SUMS.txt and update.json
