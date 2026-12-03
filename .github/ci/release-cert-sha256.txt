@@ -1,5 +1,5 @@
 # The release key's certificate SHA-256, as `apksigner verify --print-certs` prints it (the same
 # one published on the website and registered in Firebase). release.yml refuses to make a release
-# signed with any other key. Not set yet: the maintainer creates the key (Phase 10.1, A48), then
-# its SHA-256 goes on the line below, in place of NOT-SET.
-NOT-SET
+# signed with any other key. The maintainer made the key on 3 Dec 2026 (Phase 10.1, A48: alias
+# liquidlyf, RSA 4096, valid until 2054); this is its public certificate fingerprint.
+49:54:B1:01:1F:53:7F:3A:5A:5B:A4:B9:D0:FA:84:57:3C:F2:A4:40:0F:5B:C9:27:92:A5:68:89:D3:A2:D2:29

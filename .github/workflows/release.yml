@@ -1,19 +1,22 @@
-# The release pipeline (Phase 9.2, doc 10 §8, doc 11 §3). On a tag v* (pushed only with the
+# The release pipeline (Phase 9.2, doc 10 §8, doc 11 §3). On a tag v*.*.* (pushed only with the
 # maintainer's OK): CI's checks run, a maintainer approves (the production-android environment's
 # required reviewer), and the signed APK goes to a *draft* GitHub Release with SHA256SUMS.txt,
 # update.json and a build-provenance attestation. A maintainer installs the draft's APK on a real
 # phone, then publishes it. -beta and -rc tags become pre-releases.
 #
-# The production-android environment (tags v* only, a required reviewer) holds the secrets:
+# The production-android environment (tags v*.*.* only, a required reviewer, no admin bypass)
+# holds the secrets:
 #   PROD_GOOGLE_SERVICES_JSON   app/src/prod/google-services.json of liquidlyf-app
 #   RELEASE_KEYSTORE_BASE64     the release keystore (Phase 10.1), base64
 #   RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD
 # Actions are pinned to full commit SHAs; Dependabot keeps them current.
 name: release
 
+# As the environment allows: an older tag such as v0-university never starts a release that the
+# environment would refuse.
 on:
   push:
-    tags: ['v*']
+    tags: ['v*.*.*']
 
 permissions:
   contents: read
