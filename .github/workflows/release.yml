@@ -2,7 +2,9 @@
 # maintainer's OK): CI's checks run, a maintainer approves (the production-android environment's
 # required reviewer), and the signed APK goes to a *draft* GitHub Release with SHA256SUMS.txt,
 # update.json and a build-provenance attestation. A maintainer installs the draft's APK on a real
-# phone, then publishes it. -beta and -rc tags become pre-releases.
+# phone, then publishes it. -beta and -rc tags are normal releases too (the maintainer, A52 i, 3 Dec):
+# GitHub's releases/latest skips pre-releases, and the website's Download button and the app's
+# update check both use it. Their name still says beta (LiquidLyf 1.0.0-beta.1).
 #
 # The production-android environment (tags v*.*.* only, a required reviewer, no admin bypass)
 # holds the secrets:
@@ -136,14 +138,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
-          PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           notes="docs/release-notes/$GITHUB_REF_NAME.md"
           if [ ! -f "$notes" ]; then
             notes="$RUNNER_TEMP/notes.md"
             printf 'LiquidLyf %s.\n\nRelease notes to come (docs/release-notes/%s.md).\n' "$VERSION_NAME" "$GITHUB_REF_NAME" > "$notes"
           fi
-          pre=""
-          if [ "$PRERELEASE" = "true" ]; then pre="--prerelease"; fi
           gh release create "$GITHUB_REF_NAME" dist/LiquidLyf.apk dist/SHA256SUMS.txt dist/update.json \
-            --draft --verify-tag $pre --title "LiquidLyf $VERSION_NAME" --notes-file "$notes"
+            --draft --verify-tag --title "LiquidLyf $VERSION_NAME" --notes-file "$notes"
