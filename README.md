@@ -10,7 +10,7 @@
 **A free, privacy-first app that connects blood donors with people who need blood in Bangladesh.**
 
 > 🚧 **Rebuild in progress.** LiquidLyf is being rebuilt from the ground up on the `rebuild` branch.
-> There is no release of the new app yet. Follow along, or [help build it](CONTRIBUTING.md).
+> There is no stable release of the new app yet. Follow along, or [help build it](CONTRIBUTING.md).
 
 > 🩸 **Need blood urgently?** Contact your hospital or a licensed blood bank now. GitHub is not an
 > emergency channel.
@@ -39,9 +39,28 @@ The new app is being tested and isn't released yet. It:
 
 ## Download
 
-Not available yet. When v1.0 is ready, the signed APK will be on
-[GitHub Releases](https://github.com/liquidlyf/LiquidLyf/releases) and at
-[liquidlyf.github.io](https://liquidlyf.github.io), with a Bangla install guide.
+No stable release yet. Betas for testers in Dhaka and Jashore are published on
+[GitHub Releases](https://github.com/liquidlyf/LiquidLyf/releases). When v1.0 is ready, the signed APK
+will also be at [liquidlyf.github.io](https://liquidlyf.github.io), with a Bangla install guide.
+
+### Is it the real LiquidLyf?
+
+Every official build is signed with the same key. A genuine copy has this app ID and this signing
+certificate fingerprint (SHA-256):
+
+```
+io.github.liquidlyf
+49:54:B1:01:1F:53:7F:3A:5A:5B:A4:B9:D0:FA:84:57:3C:F2:A4:40:0F:5B:C9:27:92:A5:68:89:D3:A2:D2:29
+```
+
+- **On a phone:** check the installed app with [AppVerifier](https://github.com/soupslurpr/AppVerifier).
+- **On a computer:** `apksigner verify --print-certs LiquidLyf.apk` prints it as the certificate's
+  "SHA-256 digest" (in lower case, without colons).
+- **The file itself:** each release has `SHA256SUMS.txt` and a build attestation
+  (`gh attestation verify LiquidLyf.apk --repo liquidlyf/LiquidLyf`).
+
+A copy with any other fingerprint isn't ours. Don't install it, and please tell us at
+[liquidlyf@gmail.com](mailto:liquidlyf@gmail.com).
 
 ## For developers
 

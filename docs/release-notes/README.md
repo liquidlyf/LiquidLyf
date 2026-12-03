@@ -62,8 +62,8 @@ Every genuine copy is signed with the same key; the page shows how to check your
   করুন, অথবা ৯৯৯-এ কল করুন।
 ```
 
-**Pre-releases** (`-beta` and `-rc`): the website's download page goes up only at v1.0, so leave out
-the **Install or update** lines. Testers get the install steps directly
+**Betas and release candidates** (`-beta`, `-rc`; normal releases since A52, not pre-releases): the
+website's download page goes up only at v1.0, so leave out the **Install or update** lines. Testers get the install steps directly
 ([beta checklist](../ops/beta-checklist.md#giving-testers-the-app)).
 
 <!-- The two safety lines in English and Bangla are the download page's (en/download.md and

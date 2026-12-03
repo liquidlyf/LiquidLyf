@@ -14,7 +14,8 @@ status: draft, meaning-checked, reviewed by the maintainer (C19, 17 Nov 2026; th
      (browser, Android, Play Protect) are shown in Bangla with the English in brackets, because many
      phones in Bangladesh are set to English: check both on a real phone (one set to Bangla, one to
      English) and take the screenshots in Bangla. Screenshots are on hold until the UI/UX review's fixes
-     are in (the maintainer, 17 Nov 2026). -->
+     are in (the maintainer, 17 Nov 2026). The key fingerprint is in (A48, 3 Dec 2026), the same as
+     en/download.md and .github/ci/release-cert-sha256.txt. -->
 
 # LiquidLyf ডাউনলোড করুন
 
@@ -81,7 +82,7 @@ LiquidLyf শুধু এই পাতা থেকে বা [আমাদে�
 
 ```
 io.github.liquidlyf
-[SHA-256 FINGERPRINT]
+49:54:B1:01:1F:53:7F:3A:5A:5B:A4:B9:D0:FA:84:57:3C:F2:A4:40:0F:5B:C9:27:92:A5:68:89:D3:A2:D2:29
 ```
 
 আপনার ফোনের LiquidLyf আসল কি না দেখতে:

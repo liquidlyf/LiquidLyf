@@ -8,8 +8,9 @@ status: draft
 ---
 
 <!-- DRAFT for Phase 10.3, published only with build_site.py --released. Text and structure checked
-     17 Nov 2026 against the plan's 10.3 table and the website's format rules. Still needs:
-     [SHA-256 FINGERPRINT] (Phase 10.1), the [QR CODE] image, and [SCREENSHOT 1–3]. The screenshots are
+     17 Nov 2026 against the plan's 10.3 table and the website's format rules. The key fingerprint is
+     in (A48, 3 Dec 2026: the committed .github/ci/release-cert-sha256.txt, which release.yml checks).
+     Still needs: the [QR CODE] image, and [SCREENSHOT 1–3]. The screenshots are
      ON HOLD (the maintainer, 17 Nov 2026) until the UI/UX review's fixes are in the app: take them then,
      from the release build, with fake data, one set in English and one in Bangla. The links in the page
      footer (Privacy, Terms, Delete your account, GitHub, email) and its emergency line come from the
@@ -78,7 +79,7 @@ fingerprint of that key:
 
 ```
 io.github.liquidlyf
-[SHA-256 FINGERPRINT]
+49:54:B1:01:1F:53:7F:3A:5A:5B:A4:B9:D0:FA:84:57:3C:F2:A4:40:0F:5B:C9:27:92:A5:68:89:D3:A2:D2:29
 ```
 
 To check the LiquidLyf on your phone:

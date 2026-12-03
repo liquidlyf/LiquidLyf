@@ -5,7 +5,7 @@ contribute code or translations.
 
 | Checklist | When |
 |---|---|
-| [Beta](beta-checklist.md) | Before and during the beta: pre-releases for testers in one or two districts |
+| [Beta](beta-checklist.md) | Before and during the beta: betas for testers in Dhaka and Jashore |
 | [Launch](launch-checklist.md) | Before and on the day of v1.0, and the first week after it |
 | [Running it](operations.md) | After launch: the daily, weekly, monthly and yearly tasks |
 
