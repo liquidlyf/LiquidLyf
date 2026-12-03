@@ -1,6 +1,6 @@
 # Beta checklist
 
-The beta runs for 1–2 weeks before v1.0, with 15–20 real people in Dhaka and Jashore (D5). Testers get
+The beta runs for 1–2 weeks before v1.0, with 15–20 real people in Jashore and Dhaka (D5). Testers get
 **betas** (`v1.0.0-beta.1`, `v1.0.0-beta.2`, …) with the **same app ID and signing key** as v1.0, so
 they update straight into v1.0 and keep their accounts. Betas are published as **normal** GitHub
 releases, not pre-releases (A52, 3 Dec 2026): `releases/latest`, which the app's update check and the
@@ -29,7 +29,7 @@ Copy this into a GitHub issue and tick it there ([how](README.md)).
       shows "Moderation" and their phone gets new-report alerts.
 - [ ] Feedback channels are ready: a feedback form, a WhatsApp group for testers, and the
       [GitHub issue forms](../../.github/ISSUE_TEMPLATE/).
-- [ ] Testers are found: 15–20 real users in Dhaka and Jashore, from the university, blood-donor clubs
+- [ ] Testers are found: 15–20 real users in Jashore and Dhaka, from the university, blood-donor clubs
       and family.
 - [ ] Every tester is told:
   - it's a test, and the app may change;

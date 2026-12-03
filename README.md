@@ -39,7 +39,7 @@ The new app is being tested and isn't released yet. It:
 
 ## Download
 
-No stable release yet. Betas for testers in Dhaka and Jashore are published on
+No stable release yet. Betas for testers in Jashore and Dhaka are published on
 [GitHub Releases](https://github.com/liquidlyf/LiquidLyf/releases). When v1.0 is ready, the signed APK
 will also be at [liquidlyf.github.io](https://liquidlyf.github.io), with a Bangla install guide.
 
