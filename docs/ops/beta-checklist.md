@@ -43,6 +43,9 @@ Copy this into a GitHub issue and tick it there ([how](README.md)).
   `https://github.com/liquidlyf/LiquidLyf/releases/latest/download/LiquidLyf.apk`, which gets the
   newest beta.
 - Obtainium finds the beta without **Include prereleases**, because it's a normal release.
+- Anyone who had a debug-signed test build must **uninstall it once** before installing the
+  release-signed beta: Android won't update an app signed with a different key. Only data on the
+  phone is lost; the account and its data come back after sign-in.
 - The install steps are the same as the download page's guide (`docs/website-drafts/en/download.md`
   and `bn/download.md`), which goes on the website only at v1.0. Send testers its text, or walk them
   through it.
