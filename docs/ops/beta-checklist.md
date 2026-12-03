@@ -39,9 +39,9 @@ Copy this into a GitHub issue and tick it there ([how](README.md)).
 
 ## Giving testers the app
 
-- The website still says "Coming soon" until v1.0, so send testers the release's link directly, or
-  `https://github.com/liquidlyf/LiquidLyf/releases/latest/download/LiquidLyf.apk`, which gets the
-  newest beta.
+- The website still says "Coming soon" until v1.0, so send testers
+  `https://github.com/liquidlyf/LiquidLyf/releases/latest`, which always shows the newest beta, or
+  the direct file link `https://github.com/liquidlyf/LiquidLyf/releases/latest/download/LiquidLyf.apk`.
 - Obtainium finds the beta without **Include prereleases**, because it's a normal release.
 - Anyone who had a debug-signed test build must **uninstall it once** before installing the
   release-signed beta: Android won't update an app signed with a different key. Only data on the
