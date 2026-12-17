@@ -32,7 +32,7 @@ RUNNER = f"{PKG}.test/io.github.liquidlyf.HiltTestRunner"
 CLASS = "io.github.liquidlyf.gallery.ScreenGalleryTest"
 DEVICE_DIR = f"/sdcard/Android/data/{PKG}/files/gallery"
 TESTS = ["beforeSignIn", "home", "requests", "requestBlood", "requestDetails", "findDonors",
-         "profile", "settings", "account", "inboxAndModeration"]
+         "profile", "settings", "account", "inboxAndModeration", "update"]
 VARIANTS = [f"{t}-{l}-{s}" for s in ("100", "200") for t in ("light", "dark") for l in ("en", "bn")]
 NAME = re.compile(r"^(?P<state>.+)-(?P<variant>(?:light|dark)-(?:en|bn)-(?:100|200))(?:-p(?P<page>\d+))?\.png$")
 # Settings changed while the gallery runs (namespace, key, value).

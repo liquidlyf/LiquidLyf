@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.liquidlyf.core.data.auth.AccountChecker
+import io.github.liquidlyf.core.data.update.AppUpdater
+import io.github.liquidlyf.core.data.update.UpdateState
+import io.github.liquidlyf.feature.update.PleaseUpdateRoute
 import io.github.liquidlyf.core.data.auth.RequestedEmailStore
 import io.github.liquidlyf.core.data.link.PendingRequestStore
 import io.github.liquidlyf.core.data.link.RequestLinks
@@ -68,11 +72,19 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var pendingRequests: PendingRequestStore
     @Inject lateinit var accountChecker: AccountChecker
     @Inject lateinit var requestedEmails: RequestedEmailStore
+    @Inject lateinit var updater: AppUpdater
 
     override fun onStart() {
         super.onStart()
         // D32: the account is read again at start and on each return (at most every 10 minutes).
         accountChecker.onAppVisible()
+        // Plan 9.4: whether to show "Please update", and the update going on after Android's switch.
+        updater.onAppVisible()
+    }
+
+    override fun onStop() {
+        updater.onAppHidden()
+        super.onStop()
     }
 
     /**
@@ -170,7 +182,13 @@ class MainActivity : AppCompatActivity() {
             val landing = remember { mutableStateOf<StartScreen?>(null) }
             LiquidLyfTheme(darkTheme = darkTheme) {
                 CompositionLocalProvider(LocalStartLogoHandoff provides handoff?.takeIf { starting }) {
-                    if (ready != null) {
+                    val update by updater.state.collectAsStateWithLifecycle()
+                    val required = (update as? UpdateState.Required)?.info
+                    if (ready != null && required != null) {
+                        // Plan 9.4: before everything, sign-in and links too. The start logo fades onto it.
+                        LaunchedEffect(Unit) { landing.value = StartScreen.OTHER }
+                        PleaseUpdateRoute(required)
+                    } else if (ready != null) {
                         AppNavHost(
                             startZone = ready.startZone,
                             session = ready.session,

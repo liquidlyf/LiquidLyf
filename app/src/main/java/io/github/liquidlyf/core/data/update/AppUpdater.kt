@@ -1,0 +1,214 @@
+package io.github.liquidlyf.core.data.update
+
+import io.github.liquidlyf.core.data.config.FeatureFlags
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Where "Get the update" stands (plan 9.4, "update a", 17 Nov 2026). */
+sealed interface UpdateStep {
+    /** Not started: "Get the update". */
+    data object Idle : UpdateStep
+
+    /** The first time: Android must let LiquidLyf install apps ("Allow LiquidLyf to install its update"). */
+    data object NeedsPermission : UpdateStep
+
+    /** [total] from update.json; null when it doesn't say. */
+    data class Downloading(val bytes: Long, val total: Long?) : UpdateStep {
+        val percent: Int? get() = total?.takeIf { it > 0 }?.let { ((bytes * 100) / it).toInt().coerceIn(0, 100) }
+    }
+
+    /** Checked and handed to Android, which asks "Do you want to update this app?". */
+    data object Installing : UpdateStep
+
+    data class Failed(val reason: UpdateFailure) : UpdateStep
+}
+
+enum class UpdateFailure {
+    /** Offline, or the download stopped. */
+    Network,
+
+    /** Not the file the release lists: it was deleted. */
+    WrongFile,
+
+    /** Android didn't install it (refused, or the person said no). */
+    Install,
+}
+
+/** The download, as [ApkDownloader] does it. */
+fun interface ApkDownloads {
+    fun download(info: UpdateInfo): Flow<ApkDownload>
+}
+
+/** Android's installer, as [ApkInstaller] uses it. */
+interface ApkInstalls {
+    fun canInstall(): Boolean
+
+    fun install(apk: File)
+
+    /** Android refused, or the person cancelled its question ([android.content.pm.PackageInstaller] statuses). */
+    val failures: Flow<Int>
+}
+
+/**
+ * The in-app update (plan 9.4). [state] says what the app shows: nothing, Home's dismissible
+ * "Update available" card, or the blocking "Please update" screen (below update.json's
+ * minSupportedVersionCode or Remote Config's `force_update_below_version_code`). [step] is where
+ * "Get the update" stands. Both screens share it, and it lives in the app's scope, so a download
+ * goes on while the person moves around the app.
+ *
+ * The rules: it downloads only on a tap, only the release's own APK (update.json's link, checked
+ * by [AppUpdates.parse]), checks its SHA-256 while writing ([ApkDownloader]), and Android always
+ * asks before it installs. The APK is deleted at the next start, installed or not.
+ */
+class AppUpdater(
+    private val checker: AppUpdateChecker,
+    private val downloads: ApkDownloads,
+    private val installs: ApkInstalls,
+    private val flags: FeatureFlags,
+    private val installedVersionCode: Int,
+    private val scope: CoroutineScope,
+) {
+    private val shown = MutableStateFlow<UpdateState>(UpdateState.None)
+    val state: StateFlow<UpdateState> = shown.asStateFlow()
+
+    private val current = MutableStateFlow<UpdateStep>(UpdateStep.Idle)
+    val step: StateFlow<UpdateStep> = current.asStateFlow()
+
+    private var download: Job? = null
+
+    /** The checked APK of the version on offer, so "Retry" after Android's "no" needn't download again. */
+    private var ready: Pair<Int, File>? = null
+
+    /** On screen (MainActivity's onStart to onStop). Android 10+ won't let a hidden app open its installer. */
+    private var visible = false
+
+    /** Downloaded while the app was hidden: Android's question opens when the person comes back. */
+    private var waiting: File? = null
+
+    init {
+        // A check (the daily one, or at the app's start) or "Not now" saved something.
+        scope.launch { checker.changes.collect { refresh(requiredNow = false) } }
+        scope.launch {
+            installs.failures.collect { if (current.value == UpdateStep.Installing) current.value = UpdateStep.Failed(UpdateFailure.Install) }
+        }
+    }
+
+    /**
+     * [requiredNow] false: a check finished while the app is in use. A newly required update then
+     * shows as the card until the next open or return, never over a half-filled form (D's §39).
+     */
+    suspend fun refresh(requiredNow: Boolean = true) {
+        val next = try {
+            checker.state(installedVersionCode, flags.forceUpdateBelowVersionCode())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return // keep what was shown
+        }
+        shown.value = if (!requiredNow && next is UpdateState.Required && shown.value !is UpdateState.Required) {
+            UpdateState.Available(next.info)
+        } else {
+            next
+        }
+    }
+
+    /** "Get the update", "Retry", and the Please update screen's button. */
+    fun getUpdate() {
+        val info = offered() ?: return
+        if (download?.isActive == true || current.value == UpdateStep.Installing) return
+        if (!installs.canInstall()) {
+            current.value = UpdateStep.NeedsPermission
+            return
+        }
+        val checked = ready?.takeIf { (version, apk) -> version == info.versionCode && apk.exists() }?.second
+        download = scope.launch {
+            if (checked != null) {
+                install(checked)
+                return@launch
+            }
+            current.value = UpdateStep.Downloading(0, info.apkSizeBytes)
+            downloads.download(info).collect { d ->
+                when (d) {
+                    is ApkDownload.Progress -> current.value = UpdateStep.Downloading(d.bytes, d.total)
+                    is ApkDownload.Ready -> {
+                        ready = info.versionCode to d.apk
+                        if (visible) install(d.apk) else waiting = d.apk
+                    }
+                    is ApkDownload.Failed -> current.value = UpdateStep.Failed(
+                        if (d.reason == ApkDownload.Reason.WrongFile) UpdateFailure.WrongFile else UpdateFailure.Network,
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun install(apk: File) {
+        current.value = UpdateStep.Installing
+        try {
+            withContext(Dispatchers.IO) { installs.install(apk) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            current.value = UpdateStep.Failed(UpdateFailure.Install)
+        }
+    }
+
+    /** "Cancel" while it downloads, or on the permission question. The half file is deleted. */
+    fun cancel() {
+        download?.cancel()
+        download = null
+        if (current.value != UpdateStep.Installing) current.value = UpdateStep.Idle
+    }
+
+    /** "Not now": the card goes for a few days ([AppUpdateChecker.DISMISS_FOR]). */
+    fun notNow() {
+        val info = (shown.value as? UpdateState.Available)?.info ?: return
+        cancel()
+        scope.launch { checker.dismiss(info.versionCode) }
+    }
+
+    /**
+     * The app is on screen again (MainActivity.onStart). Back from Android's "Install unknown apps"
+     * switch: if it's on now, the update goes on by itself (that's still the person's own tap).
+     * Back while Android's question was open (it closed without an answer, as when the phone went
+     * to Home): it wasn't installed. If Android restarted the app after the switch, nothing goes on
+     * by itself: the card is back, ready for one tap.
+     */
+    fun onAppVisible() {
+        visible = true
+        scope.launch { refresh() }
+        when (current.value) {
+            UpdateStep.NeedsPermission -> if (installs.canInstall()) {
+                current.value = UpdateStep.Idle
+                getUpdate()
+            }
+            UpdateStep.Installing -> current.value = UpdateStep.Failed(UpdateFailure.Install)
+            else -> Unit
+        }
+        // Downloaded while away: Android's question now.
+        waiting?.let { apk ->
+            waiting = null
+            download = scope.launch { install(apk) }
+        }
+    }
+
+    /** MainActivity.onStop. */
+    fun onAppHidden() {
+        visible = false
+    }
+
+    private fun offered(): UpdateInfo? = when (val s = shown.value) {
+        is UpdateState.Available -> s.info
+        is UpdateState.Required -> s.info
+        UpdateState.None -> null
+    }
+}

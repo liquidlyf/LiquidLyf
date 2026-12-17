@@ -7,9 +7,16 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.github.liquidlyf.BuildConfig
+import io.github.liquidlyf.core.data.config.FeatureFlags
+import io.github.liquidlyf.core.util.ApplicationScope
 import io.github.liquidlyf.core.util.Clock
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -41,8 +48,9 @@ sealed interface UpdateCheck {
 /**
  * Phase 9.4 (A32-4, 17 Nov 2026): is there a newer LiquidLyf? Once a day, in [DailyCheckWorker],
  * the published app downloads [AppUpdates.URL] (about 400 bytes; GitHub sees the phone's IP
- * address, like any website, as the privacy policy says). The answer is kept for the Home
- * "Update available" card, which comes with the UI work: [state].
+ * address, like any website, as the privacy policy says). The answer is kept for Home's "Update
+ * available" card and the "Please update" screen ([AppUpdater]): [state]. [changes] tells them
+ * when a check or "Not now" saved something, so a card can show without a restart.
  */
 class AppUpdateChecker(
     http: OkHttpClient,
@@ -57,6 +65,8 @@ class AppUpdateChecker(
     // so any https host may answer: the file's own links are what AppUpdates.parse checks.
     private val client = http.newBuilder().cache(null).followSslRedirects(false).build()
     private val mutex = Mutex()
+    private val writes = MutableStateFlow(0)
+    val changes: StateFlow<Int> = writes.asStateFlow()
 
     suspend fun checkIfDue(after: Duration): UpdateCheck = mutex.withLock {
         if (!enabled) return@withLock UpdateCheck.Off
@@ -73,15 +83,31 @@ class AppUpdateChecker(
                 is Reply.Body -> AppUpdates.parse(reply.text) ?: state.info
             }
             store.write(state.copy(info = info, checkedAtMillis = now.toEpochMilli()))
+            writes.update { it + 1 }
             UpdateCheck.Checked(info)
         }
     }
 
-    /** What Home shows for this build. [forceBelowVersionCode]: Remote Config's emergency switch. */
+    /**
+     * What the app shows for this build. [forceBelowVersionCode]: Remote Config's emergency switch.
+     * "Not now" hides a version's card for [DISMISS_FOR]; "Please update" can't be hidden.
+     */
     suspend fun state(installedVersionCode: Int, forceBelowVersionCode: Int = 0): UpdateState = withContext(Dispatchers.IO) {
         if (!enabled) return@withContext UpdateState.None
         val state = store.read()
-        AppUpdates.decide(installedVersionCode, state.info, store.rolloutId(), forceBelowVersionCode)
+        val decided = AppUpdates.decide(installedVersionCode, state.info, store.rolloutId(), forceBelowVersionCode)
+        val hiddenUntil = state.dismissedAtMillis?.let { Instant.ofEpochMilli(it).plus(DISMISS_FOR) }
+        val hidden = decided is UpdateState.Available && state.dismissedVersionCode == decided.info.versionCode &&
+            hiddenUntil != null && clock.now().isBefore(hiddenUntil)
+        if (hidden) UpdateState.None else decided
+    }
+
+    /** "Not now" on the card: this version's card goes for [DISMISS_FOR]; a newer version shows at once. */
+    suspend fun dismiss(versionCode: Int) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            store.write(store.read().copy(dismissedVersionCode = versionCode, dismissedAtMillis = clock.now().toEpochMilli()))
+        }
+        writes.update { it + 1 }
     }
 
     private sealed interface Reply {
@@ -116,6 +142,9 @@ class AppUpdateChecker(
 
     companion object {
         const val MAX_BYTES = 64L * 1024
+
+        /** How long "Not now" hides a version's card (the maintainer, 18 Dec 2026: 3 days, not "never"). */
+        val DISMISS_FOR: Duration = Duration.ofDays(3)
     }
 }
 
@@ -130,6 +159,9 @@ class AppUpdateStore(private val dir: File) {
         val info: UpdateInfo? = null,
         val checkedAtMillis: Long? = null,
         val rolloutId: String? = null,
+        /** "Not now": which version's card, and when ([AppUpdateChecker.DISMISS_FOR]). */
+        val dismissedVersionCode: Int? = null,
+        val dismissedAtMillis: Long? = null,
     )
 
     private val file = File(dir, "update-check.json")
@@ -179,4 +211,15 @@ object UpdateModule {
 
     @Provides
     fun installer(@ApplicationContext context: Context): ApkInstaller = ApkInstaller(context)
+
+    /** One for the app: Home's card and the Please update screen share the download. */
+    @Provides
+    @Singleton
+    fun updater(
+        checker: AppUpdateChecker,
+        downloader: ApkDownloader,
+        installer: ApkInstaller,
+        flags: FeatureFlags,
+        @ApplicationScope scope: CoroutineScope,
+    ): AppUpdater = AppUpdater(checker, downloader, installer, flags, BuildConfig.VERSION_CODE, scope)
 }

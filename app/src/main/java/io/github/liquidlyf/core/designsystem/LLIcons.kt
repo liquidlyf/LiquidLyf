@@ -29,6 +29,8 @@ object LLIcons {
     val Settings = R.drawable.ic_settings
     val Add = R.drawable.ic_add
     val Refresh = R.drawable.ic_refresh
+    /** Plan 9.4: the update card and the Please update screen. */
+    val Download = R.drawable.ic_download
     val Check = R.drawable.ic_check
     val Visibility = R.drawable.ic_visibility
     val Lock = R.drawable.ic_lock

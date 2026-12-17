@@ -5,7 +5,9 @@ import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -635,6 +637,68 @@ class AccessibilityLabelsTest {
             compose.onAllNodes(androidx.compose.ui.test.isHeading() and hasText(name(R.string.badge_life_saver))).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onAllNodesWithText(name(R.string.badge_how_to_earn)).assertCountEquals(1)
+    }
+
+    private val update = io.github.liquidlyf.core.data.update.UpdateInfo(
+        versionCode = 1_000_003, versionName = "1.0.0-beta.3",
+        apkUrl = "https://github.com/liquidlyf/LiquidLyf/releases/download/v1.0.0-beta.3/LiquidLyf.apk",
+        sha256 = "a".repeat(64), notesUrl = "https://github.com/liquidlyf/LiquidLyf/releases/tag/v1.0.0-beta.3",
+        apkSizeBytes = 4_974_017,
+    )
+
+    /**
+     * A54: the update card in each of its steps: labels and 48 dp (the first-time step, the errors),
+     * the headings, and while downloading, a real progress bar for TalkBack with Cancel as a button.
+     */
+    @Test
+    fun updateCardInEachStep() {
+        val step = mutableStateOf<io.github.liquidlyf.core.data.update.UpdateStep>(io.github.liquidlyf.core.data.update.UpdateStep.Idle)
+        // The card alone, in a scrolling column as on Home (on Home it pushes Home's own controls to
+        // the screen's edge, where they'd be measured cut off). The gallery shows it in place.
+        show {
+            androidx.compose.foundation.layout.Column(
+                androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp),
+            ) {
+                io.github.liquidlyf.feature.update.UpdateCard(update, step.value, io.github.liquidlyf.feature.update.UpdateActions())
+            }
+        }
+        val scroller = androidx.compose.ui.test.hasScrollAction()
+        // Each step with its last control, scrolled into view (200% text is taller than the screen).
+        val cases = listOf(
+            io.github.liquidlyf.core.data.update.UpdateStep.Idle to R.string.update_not_now,
+            io.github.liquidlyf.core.data.update.UpdateStep.NeedsPermission to R.string.update_in_browser,
+            io.github.liquidlyf.core.data.update.UpdateStep.Failed(io.github.liquidlyf.core.data.update.UpdateFailure.WrongFile) to R.string.update_in_browser,
+        )
+        cases.forEach { (s, last) ->
+            step.value = s
+            compose.waitForIdle()
+            compose.onNode(scroller).performScrollToNode(hasText(context.getString(last)))
+            assertControlsAreLabelledAndBigEnough("Update card: $s")
+        }
+        step.value = io.github.liquidlyf.core.data.update.UpdateStep.NeedsPermission
+        compose.waitForIdle()
+        listOf(R.string.update_available_title, R.string.update_allow_title).forEach { id ->
+            compose.onAllNodes(androidx.compose.ui.test.isHeading() and hasText(context.getString(id))).assertCountEquals(1)
+        }
+
+        step.value = io.github.liquidlyf.core.data.update.UpdateStep.Downloading(2_090_000, 4_974_017)
+        compose.waitForIdle()
+        val cancel = context.getString(R.string.action_cancel)
+        compose.onNode(scroller).performScrollToNode(hasText(cancel))
+        val bar = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNodes().single()
+        assertEquals(0.42f, bar.config[SemanticsProperties.ProgressBarRangeInfo].current, 0.01f)
+        val button = compose.onAllNodes(hasText(cancel) and hasClickAction()).fetchSemanticsNodes().single()
+        val minPx = with(compose.density) { 48.dp.toPx() } - 1f
+        assertTrue("Cancel is 48 dp", button.size.height >= minPx && button.size.width >= minPx)
+    }
+
+    /** A54: the blocking Please update screen: its title is a heading, the controls are labelled and big enough. */
+    @Test
+    fun pleaseUpdateScreen() {
+        show { io.github.liquidlyf.feature.update.PleaseUpdateScreen(update, io.github.liquidlyf.core.data.update.UpdateStep.Idle, io.github.liquidlyf.feature.update.UpdateActions()) }
+        assertControlsAreLabelledAndBigEnough("Please update")
+        compose.onAllNodes(androidx.compose.ui.test.isHeading() and hasText(context.getString(R.string.update_required_title))).assertCountEquals(1)
+        compose.onAllNodes(hasText(context.getString(R.string.update_in_browser)) and hasClickAction()).assertCountEquals(1)
     }
 
     @Test

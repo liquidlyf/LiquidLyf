@@ -338,24 +338,24 @@
     <string name="notif_off_turn_on">চালু করুন</string>
     <string name="deleted_user">মুছে ফেলা ব্যবহারকারী</string>
 
-    <!-- Added 17 Nov 2026 (A32-4), after the review: needs the maintainer's check. -->
-    <string name="update_available_title" tools:ignore="UnusedResources">নতুন আপডেট এসেছে</string>
-    <string name="update_available_action" tools:ignore="UnusedResources">আপডেট নিন</string>
+    <!-- Added 17 Nov 2026 (A32-4); approved by the maintainer 18 Dec 2026 (A54), with "এখন নয়" for Not now. -->
+    <string name="update_available_title">নতুন আপডেট এসেছে</string>
+    <string name="update_available_action">আপডেট নিন</string>
     <!-- "update a" (17 Nov 2026): needs the maintainer's check. -->
-    <string name="update_available_body" tools:ignore="UnusedResources">LiquidLyf %1$s ইনস্টল করার জন্য তৈরি। আপনার অ্যাকাউন্ট আর সেটিংস যেমন আছে তেমনই থাকবে।</string>
-    <string name="update_not_now" tools:ignore="UnusedResources">এখন না</string>
-    <string name="update_download_size" tools:ignore="UnusedResources">ডাউনলোডের আকার: প্রায় %1$s</string>
-    <string name="update_data_note" tools:ignore="UnusedResources">Wi-Fi থাকলে ব্যবহার করুন, মোবাইল ডেটা বাঁচবে।</string>
-    <string name="update_downloading" tools:ignore="UnusedResources">আপডেট ডাউনলোড হচ্ছে… %1$d%%</string>
-    <string name="update_allow_title" tools:ignore="UnusedResources">LiquidLyf-কে আপডেট ইনস্টল করার অনুমতি দিন</string>
-    <string name="update_allow_body" tools:ignore="UnusedResources">Android এটা একবারই জিজ্ঞেস করে। পরের স্ক্রিনে LiquidLyf-এর সুইচটি চালু করুন, তারপর এখানে ফিরে আসুন।</string>
-    <string name="update_allow_action" tools:ignore="UnusedResources">সেটিংস খুলুন</string>
-    <string name="update_error_wrong_file" tools:ignore="UnusedResources">ডাউনলোড করা ফাইলটি ঠিক ছিল না, তাই মুছে ফেলা হয়েছে। আবার চেষ্টা করুন, অথবা ব্রাউজারে ডাউনলোড করুন।</string>
-    <string name="update_error_network" tools:ignore="UnusedResources">ডাউনলোড থেমে গেছে। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।</string>
-    <string name="update_error_install" tools:ignore="UnusedResources">আপডেট ইনস্টল হয়নি। আবার চেষ্টা করতে পারেন।</string>
-    <string name="update_in_browser" tools:ignore="UnusedResources">ব্রাউজারে ডাউনলোড করুন</string>
-    <string name="update_required_title" tools:ignore="UnusedResources">LiquidLyf আপডেট করুন</string>
-    <string name="update_required_body" tools:ignore="UnusedResources">এই ভার্সনটি নিরাপদে ব্যবহারের জন্য অনেক পুরোনো। আপডেট করলে আপনার অ্যাকাউন্ট আর সেটিংস যেমন আছে তেমনই থাকবে।</string>
+    <string name="update_available_body">LiquidLyf %1$s ইনস্টল করার জন্য তৈরি। আপনার অ্যাকাউন্ট আর সেটিংস যেমন আছে তেমনই থাকবে।</string>
+    <string name="update_not_now">এখন নয়</string>
+    <string name="update_download_size">ডাউনলোডের আকার: প্রায় %1$s</string>
+    <string name="update_data_note">Wi-Fi থাকলে ব্যবহার করুন, মোবাইল ডেটা বাঁচবে।</string>
+    <string name="update_downloading">আপডেট ডাউনলোড হচ্ছে… %1$d%%</string>
+    <string name="update_allow_title">LiquidLyf-কে আপডেট ইনস্টল করার অনুমতি দিন</string>
+    <string name="update_allow_body">Android এটা একবারই জিজ্ঞেস করে। পরের স্ক্রিনে LiquidLyf-এর সুইচটি চালু করুন, তারপর এখানে ফিরে আসুন।</string>
+    <string name="update_allow_action">সেটিংস খুলুন</string>
+    <string name="update_error_wrong_file">ডাউনলোড করা ফাইলটি ঠিক ছিল না, তাই মুছে ফেলা হয়েছে। আবার চেষ্টা করুন, অথবা ব্রাউজারে ডাউনলোড করুন।</string>
+    <string name="update_error_network">ডাউনলোড থেমে গেছে। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।</string>
+    <string name="update_error_install">আপডেট ইনস্টল হয়নি। আবার চেষ্টা করতে পারেন।</string>
+    <string name="update_in_browser">ব্রাউজারে ডাউনলোড করুন</string>
+    <string name="update_required_title">LiquidLyf আপডেট করুন</string>
+    <string name="update_required_body">এই ভার্সনটি নিরাপদে ব্যবহারের জন্য অনেক পুরোনো। আপডেট করলে আপনার অ্যাকাউন্ট আর সেটিংস যেমন আছে তেমনই থাকবে।</string>
     <!-- FLOW-08: after "Not for me", on the screen you go back to. -->
     <string name="request_hidden">অনুরোধটি লুকানো হয়েছে। হোমে আর দেখাবে না।</string>
     <string name="action_undo">ফিরিয়ে আনুন</string>

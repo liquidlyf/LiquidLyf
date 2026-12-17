@@ -16,11 +16,29 @@ import javax.inject.Inject
 interface FeatureFlags {
     /** Find donors (6.1). Off in saver mode, when the free read budget runs low. */
     suspend fun donorSearchEnabled(): Boolean
+
+    /**
+     * Plan 9.4's emergency switch (`force_update_below_version_code`): every version below it gets
+     * the blocking "Please update" screen, as below update.json's minSupportedVersionCode. 0 = off.
+     */
+    suspend fun forceUpdateBelowVersionCode(): Int = 0
 }
 
 /** Dev and prod. A key that isn't set in the console counts as "on". Any error too: fail open. */
 class RemoteConfigFeatureFlags @Inject constructor() : FeatureFlags {
     override suspend fun donorSearchEnabled(): Boolean = flag(DONOR_SEARCH_ENABLED)
+
+    /** Unset, or any error: 0 (off). A switch that can lock people out must fail closed. */
+    override suspend fun forceUpdateBelowVersionCode(): Int = try {
+        val config = Firebase.remoteConfig
+        runCatching { config.fetchAndActivate().await() }
+        val value = config.getValue(FORCE_UPDATE_BELOW)
+        if (value.source == FirebaseRemoteConfig.VALUE_SOURCE_STATIC) 0 else value.asLong().coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        0
+    }
 
     private suspend fun flag(key: String): Boolean = try {
         val config = Firebase.remoteConfig
@@ -35,6 +53,7 @@ class RemoteConfigFeatureFlags @Inject constructor() : FeatureFlags {
 
     private companion object {
         const val DONOR_SEARCH_ENABLED = "donor_search_enabled"
+        const val FORCE_UPDATE_BELOW = "force_update_below_version_code"
     }
 }
 

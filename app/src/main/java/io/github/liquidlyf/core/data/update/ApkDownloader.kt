@@ -41,10 +41,10 @@ sealed interface ApkDownload {
  * The APK goes to [dir] (the cache): [ApkInstaller] hands it to Android, and [cleanUp] removes
  * it at the next start, so nothing stays behind after the update.
  */
-class ApkDownloader(http: OkHttpClient, private val dir: File) {
+class ApkDownloader(http: OkHttpClient, private val dir: File) : ApkDownloads {
     private val client = http.newBuilder().cache(null).followSslRedirects(false).build()
 
-    fun download(info: UpdateInfo): Flow<ApkDownload> = flow {
+    override fun download(info: UpdateInfo): Flow<ApkDownload> = flow {
         dir.mkdirs()
         val part = File(dir, "LiquidLyf-${info.versionCode}.apk.part")
         val apk = File(dir, "LiquidLyf-${info.versionCode}.apk")

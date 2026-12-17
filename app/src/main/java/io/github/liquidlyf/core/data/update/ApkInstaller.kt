@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -21,14 +22,14 @@ import java.io.File
  * nothing installs by itself. Only the published (prod) build may do this: its manifest alone
  * has `REQUEST_INSTALL_PACKAGES` and [ApkInstallReceiver]. A Play build must leave both out.
  */
-class ApkInstaller(private val context: Context) {
+class ApkInstaller(private val context: Context) : ApkInstalls {
     private val installer get() = context.packageManager.packageInstaller
 
     /**
      * Android 8+ asks once whether LiquidLyf may install apps ("Install unknown apps"). Before
      * that, the installer asks about unknown sources itself.
      */
-    fun canInstall(): Boolean =
+    override fun canInstall(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
 
     /** Android's switch for LiquidLyf. The flow carries on when the person comes back. */
@@ -44,7 +45,7 @@ class ApkInstaller(private val context: Context) {
      * [ApkInstallReceiver]: first with its confirmation screen, then (if it fails) the reason.
      * On success Android replaces this app, which restarts as the new version.
      */
-    fun install(apk: File) {
+    override fun install(apk: File) {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(apk.length())
@@ -74,6 +75,8 @@ class ApkInstaller(private val context: Context) {
             throw e
         }
     }
+
+    override val failures: Flow<Int> get() = ApkInstallEvents.failed
 
     /** At every start: a session left from an update that was never finished. */
     fun cleanUp() {

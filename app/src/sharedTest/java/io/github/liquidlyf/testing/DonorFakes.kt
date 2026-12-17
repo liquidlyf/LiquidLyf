@@ -40,8 +40,10 @@ class FakeDonorRepository : DonorRepository {
     }
 }
 
-class FakeFeatureFlags(var donorSearch: Boolean = true) : FeatureFlags {
+class FakeFeatureFlags(var donorSearch: Boolean = true, var forceUpdateBelow: Int = 0) : FeatureFlags {
     override suspend fun donorSearchEnabled() = donorSearch
+
+    override suspend fun forceUpdateBelowVersionCode() = forceUpdateBelow
 }
 
 fun TestData.donor(

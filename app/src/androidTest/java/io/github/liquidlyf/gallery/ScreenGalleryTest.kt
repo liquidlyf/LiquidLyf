@@ -1132,6 +1132,46 @@ class ScreenGalleryTest {
         FindDonorsRoute(onCreateRequest = {}, viewModel = vm)
     }
 
+    // ---- A54: the in-app update (plan 9.4). Only the published build gets real ones, so fake states. ----
+
+    @Test
+    fun update() {
+        val info = io.github.liquidlyf.core.data.update.UpdateInfo(
+            versionCode = 1_000_003, versionName = "1.0.0-beta.3",
+            apkUrl = "https://github.com/liquidlyf/LiquidLyf/releases/download/v1.0.0-beta.3/LiquidLyf.apk",
+            sha256 = "a".repeat(64), notesUrl = "https://github.com/liquidlyf/LiquidLyf/releases/tag/v1.0.0-beta.3",
+            apkSizeBytes = 4_974_017,
+        )
+        val actions = io.github.liquidlyf.feature.update.UpdateActions()
+        val home = { step: io.github.liquidlyf.core.data.update.UpdateStep, notifications: Boolean ->
+            @Composable {
+                HomeScreen(
+                    HomeUiState(me, eligibility(me), available = true, requests = feed, geo = geo), true, {}, {}, {}, {}, {},
+                    notificationsEnabled = notifications,
+                    updateCard = { io.github.liquidlyf.feature.update.UpdateCard(info, step, actions) },
+                )
+            }
+        }
+        val required = { step: io.github.liquidlyf.core.data.update.UpdateStep ->
+            @Composable { io.github.liquidlyf.feature.update.PleaseUpdateScreen(info, step, actions) }
+        }
+        val downloading = io.github.liquidlyf.core.data.update.UpdateStep.Downloading(2_090_000, 4_974_017) // 42%
+        val failed = { reason: io.github.liquidlyf.core.data.update.UpdateFailure -> io.github.liquidlyf.core.data.update.UpdateStep.Failed(reason) }
+        val tab = TopLevelDestination.HOME
+        gallery(
+            Shot("update-card", tab, content = home(io.github.liquidlyf.core.data.update.UpdateStep.Idle, true)),
+            Shot("update-card-notifications-off", tab, content = home(io.github.liquidlyf.core.data.update.UpdateStep.Idle, false)),
+            Shot("update-card-allow", tab, content = home(io.github.liquidlyf.core.data.update.UpdateStep.NeedsPermission, true)),
+            Shot("update-card-downloading", tab, content = home(downloading, true)),
+            Shot("update-card-error-network", tab, content = home(failed(io.github.liquidlyf.core.data.update.UpdateFailure.Network), true)),
+            Shot("update-card-error-wrong-file", tab, content = home(failed(io.github.liquidlyf.core.data.update.UpdateFailure.WrongFile), true)),
+            Shot("update-card-error-install", tab, content = home(failed(io.github.liquidlyf.core.data.update.UpdateFailure.Install), true)),
+            Shot("update-required", content = required(io.github.liquidlyf.core.data.update.UpdateStep.Idle)),
+            Shot("update-required-downloading", content = required(downloading)),
+            Shot("update-required-error", content = required(failed(io.github.liquidlyf.core.data.update.UpdateFailure.WrongFile))),
+        )
+    }
+
     // ---- Profile ----
 
     @Test

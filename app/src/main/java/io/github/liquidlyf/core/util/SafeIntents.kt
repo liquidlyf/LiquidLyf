@@ -93,6 +93,9 @@ object SafeIntents {
 
     private fun encode(text: String): String = URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
+    /** Plan 9.4: Android's "Install unknown apps" switch for LiquidLyf ([io.github.liquidlyf.core.data.update.ApkInstaller.allowInstallsIntent]). */
+    fun openSettings(context: Context, intent: Intent): Boolean = context.tryStart(intent)
+
     private fun Context.tryStart(intent: Intent): Boolean {
         if (this !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
@@ -126,6 +129,8 @@ class SafeIntentLauncher internal constructor(
         run(R.string.intent_no_email_app) { SafeIntents.email(context, to, subject, body) }
 
     fun openNotificationSettings() = run(R.string.intent_no_settings) { SafeIntents.openNotificationSettings(context) }
+
+    fun openSettings(intent: Intent) = run(R.string.intent_no_settings) { SafeIntents.openSettings(context, intent) }
 
     fun shareText(text: String) = run(R.string.intent_no_share_target) {
         SafeIntents.shareText(context, text, context.getString(R.string.intent_share_chooser_title))

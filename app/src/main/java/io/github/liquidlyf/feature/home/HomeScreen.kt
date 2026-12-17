@@ -99,6 +99,9 @@ import io.github.liquidlyf.feature.profile.BecomeDonorCard
 import io.github.liquidlyf.feature.profile.BloodGroupReminder
 import io.github.liquidlyf.feature.settings.ListMeDialog
 import io.github.liquidlyf.feature.settings.rememberNotificationsEnabled
+import io.github.liquidlyf.feature.update.UpdateCardRoute
+import io.github.liquidlyf.feature.update.UpdateViewModel
+import io.github.liquidlyf.core.data.update.UpdateState
 import kotlinx.coroutines.launch
 import java.time.Instant
 
@@ -116,6 +119,10 @@ fun HomeRoute(
     val unreadInbox by viewModel.unreadInbox.collectAsStateWithLifecycle()
     val notYet by viewModel.notYet.collectAsStateWithLifecycle()
     val areaSheet by viewModel.areaSheet.collectAsStateWithLifecycle()
+    // Plan 9.4: the "Update available" card, only when there's one for this phone.
+    val updates: UpdateViewModel = hiltViewModel()
+    val update by updates.state.collectAsStateWithLifecycle()
+    val updateCard: (@Composable () -> Unit)? = if (update is UpdateState.Available) ({ UpdateCardRoute(viewModel = updates) }) else null
     val snackbar = LocalSnackbarHostState.current
     val resources = LocalResources.current
     val locale = currentAppLocale()
@@ -142,6 +149,7 @@ fun HomeRoute(
         askedLater = notYet, onMarkDonated = viewModel::markDonated, onNotYet = viewModel::notYet,
         areaSheet = areaSheet, onChangeArea = viewModel::openAreaSheet, onSaveArea = viewModel::saveArea,
         onCloseAreaSheet = viewModel::closeAreaSheet,
+        updateCard = updateCard,
     )
 }
 
@@ -172,6 +180,8 @@ internal fun HomeScreen(
     onChangeArea: () -> Unit = {},
     onSaveArea: (Area) -> Unit = {},
     onCloseAreaSheet: () -> Unit = {},
+    /** Plan 9.4: "Update available", at the top (under the notifications notice). */
+    updateCard: (@Composable () -> Unit)? = null,
 ) {
     val now by rememberNow()
     val launcher = rememberSafeIntentLauncher()
@@ -217,6 +227,7 @@ internal fun HomeScreen(
                     if (!notificationsEnabled) {
                         item(key = "notifications-off") { NotificationsNotice(onTurnOn = launcher::openNotificationSettings) }
                     }
+                    if (updateCard != null) item(key = "update") { updateCard() }
                     val p = state.profile?.takeIf { state.ownLoaded }
                     // D1: a donor has answered the donor questions; only then is there a line, a ring and a feed.
                     val donor = p?.hasDonorDetails == true
