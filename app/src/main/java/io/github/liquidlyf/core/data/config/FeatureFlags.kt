@@ -28,10 +28,14 @@ interface FeatureFlags {
 class RemoteConfigFeatureFlags @Inject constructor() : FeatureFlags {
     override suspend fun donorSearchEnabled(): Boolean = flag(DONOR_SEARCH_ENABLED)
 
-    /** Unset, or any error: 0 (off). A switch that can lock people out must fail closed. */
+    /**
+     * Unset, or any error: 0 (off). A switch that can lock people out must fail closed. D's §40 b:
+     * it answers at once from the last fetched value, so the stored update.json decides without
+     * waiting for the network; a fetch goes on in the background, for the next open or return.
+     */
     override suspend fun forceUpdateBelowVersionCode(): Int = try {
         val config = Firebase.remoteConfig
-        runCatching { config.fetchAndActivate().await() }
+        config.fetchAndActivate() // not awaited (throttled by the SDK)
         val value = config.getValue(FORCE_UPDATE_BELOW)
         if (value.source == FirebaseRemoteConfig.VALUE_SOURCE_STATIC) 0 else value.asLong().coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
     } catch (e: CancellationException) {

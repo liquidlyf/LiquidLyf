@@ -101,6 +101,12 @@ class AppUpdater(
 
     private var download: Job? = null
 
+    /** The card stands in for a required update found mid-use (shown as Please update at the next open or return). */
+    private var requiredAsCard = false
+
+    /** D's §40 d: "Not now" on that card hides it until the next open or return. */
+    private var requiredCardHidden = false
+
     private val manualState = MutableStateFlow<ManualCheck>(ManualCheck.Idle)
     val manual: StateFlow<ManualCheck> = manualState.asStateFlow()
 
@@ -133,10 +139,13 @@ class AppUpdater(
         } catch (_: Exception) {
             return // keep what was shown
         }
-        shown.value = if (!requiredNow && next is UpdateState.Required && shown.value !is UpdateState.Required) {
-            UpdateState.Available(next.info)
-        } else {
-            next
+        if (requiredNow) requiredCardHidden = false
+        val asCard = !requiredNow && next is UpdateState.Required && shown.value !is UpdateState.Required
+        requiredAsCard = asCard
+        shown.value = when {
+            asCard && requiredCardHidden -> UpdateState.None
+            asCard -> UpdateState.Available((next as UpdateState.Required).info)
+            else -> next
         }
     }
 
@@ -224,6 +233,12 @@ class AppUpdater(
     fun notNow() {
         val info = (shown.value as? UpdateState.Available)?.info ?: return
         cancel()
+        if (requiredAsCard) {
+            // A required update can't be put off for days: only until the next open or return.
+            requiredCardHidden = true
+            shown.value = UpdateState.None
+            return
+        }
         scope.launch { checker.dismiss(info.versionCode) }
     }
 

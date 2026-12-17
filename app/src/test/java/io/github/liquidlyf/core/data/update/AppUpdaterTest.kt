@@ -342,6 +342,35 @@ class AppUpdaterTest {
     }
 
     @Test
+    fun `Not now after an error closes the card`() = runTest {
+        offer()
+        val updater = updater()
+        updater.stateIs { it is UpdateState.Available }
+        script = { flowOf(ApkDownload.Failed(ApkDownload.Reason.Network)) }
+        updater.getUpdate()
+        updater.stepIs(UpdateStep.Failed(UpdateFailure.Network))
+        updater.notNow()
+        assertEquals(UpdateStep.Idle, updater.step.value)
+        updater.stateIs { it == UpdateState.None }
+    }
+
+    @Test
+    fun `Not now on a required update's card hides it only until the next open or return`() = runTest {
+        val updater = updater()
+        offer(version = 12, minSupported = 12)
+        updater.stateIs { it is UpdateState.Available }
+        updater.notNow()
+        assertEquals(UpdateState.None, updater.state.value)
+        // Checked again while in use: still hidden.
+        updater.refresh(requiredNow = false)
+        assertEquals(UpdateState.None, updater.state.value)
+        // The next return: Please update.
+        updater.onAppHidden()
+        updater.onAppVisible()
+        updater.stateIs { it is UpdateState.Required }
+    }
+
+    @Test
     fun `nothing offered, nothing happens`() = runTest {
         val updater = updater()
         updater.refresh()

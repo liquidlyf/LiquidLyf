@@ -311,7 +311,17 @@ private fun StepPart(step: UpdateStep, actions: UpdateActions, main: Boolean, br
                 Icon(painterResource(LLIcons.Error), contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
                 Text(stringResource(step.reason.messageRes()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
-            mainButton(stringResource(R.string.action_retry), actions.onGetUpdate)
+            if (main) {
+                mainButton(stringResource(R.string.action_retry), actions.onGetUpdate)
+            } else {
+                // D's §40 a: on the card an error isn't a dead end at the top of Home; Please update keeps no way out.
+                Buttons {
+                    mainButton(stringResource(R.string.action_retry), actions.onGetUpdate)
+                    TextButton(onClick = actions.onNotNow, colors = textColors, modifier = Modifier.heightIn(min = Spacing.minTouchTarget)) {
+                        Text(stringResource(R.string.update_not_now))
+                    }
+                }
+            }
             if (browserAlways || step.reason == UpdateFailure.WrongFile) browser()
         }
     }
