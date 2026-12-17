@@ -35,8 +35,8 @@
     <string name="badges_earned_count">%2$dটির মধ্যে %1$dটি পেয়েছেন</string>
     <string name="badges_next_first">প্রথম রক্তদানে পাবেন \"প্রথম ফোঁটা\"।</string>
     <plurals name="badges_next_more">
-        <item quantity="one">আর %1$d বার রক্ত দিলে পরের ব্যাজ \"%2$s\" পাবেন</item>
-        <item quantity="other">আর %1$d বার রক্ত দিলে পরের ব্যাজ \"%2$s\" পাবেন</item>
+        <item quantity="one">আর %1$d বার রক্ত দিলে পরের ব্যাজ \"%2$s\" পাবেন।</item>
+        <item quantity="other">আর %1$d বার রক্ত দিলে পরের ব্যাজ \"%2$s\" পাবেন।</item>
     </plurals>
     <string name="badges_all_earned">আপনি ৬টি ব্যাজই পেয়েছেন। রক্ত দেওয়ার জন্য ধন্যবাদ!</string>
     <string name="badge_earned">পেয়েছেন</string>
