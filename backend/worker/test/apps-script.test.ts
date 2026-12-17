@@ -8,7 +8,7 @@ import { bundleShared } from "../scripts/build-apps-script.mjs";
 import { FAR_FUTURE } from "../src/fanout";
 import { fcmRequestBody } from "../src/fcm";
 import { docName, keys, PROJECT, requestRest, serviceAccountJson } from "./helpers";
-import { loadAppsScript, SHARED_JS, type Route } from "./apps-script-harness";
+import { loadAppsScript, SHARED_JS, type Faults, type Route } from "./apps-script-harness";
 
 const saPublic = KeyObject.from(keys.sa.publicKey);
 const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
@@ -18,6 +18,10 @@ const stripJsonc = (s: string) => s.replace(/\/\/.*$/gm, "").replace(/,(\s*[}\]]
 type Err = { status: number; grpc: string };
 interface GoogleOpts {
   query?: (q: any) => any[]; queryError?: Err;
+  /** Errors for the next queries, one each (then queryError, or OK). */
+  queryErrors?: Err[];
+  /** Statuses for the next token requests, one each (then 200). */
+  tokenStatus?: number[];
   count?: (q: any) => number | Err;
   batchCodes?: number[][];
   fcmStatus?: number[];
@@ -31,10 +35,14 @@ function google(o: GoogleOpts = {}) {
   };
   const batchCodes = [...(o.batchCodes ?? [])];
   const fcmStatus = [...(o.fcmStatus ?? [])];
+  const queryErrors = [...(o.queryErrors ?? [])];
+  const tokenStatus = [...(o.tokenStatus ?? [])];
   const readTime = new Date().toISOString();
   const err = (e: Err) => ({ status: e.status, body: { error: { status: e.grpc } } });
   const route: Route = (url, p) => {
     if (url === "https://oauth2.googleapis.com/token") {
+      const failed = tokenStatus.shift();
+      if (failed) return { status: failed, body: { error: "fake" } };
       calls.token++;
       const form = new URLSearchParams(p.payload);
       calls.grants.push(`${p.contentType} ${form.get("grant_type")}`);
@@ -51,7 +59,8 @@ function google(o: GoogleOpts = {}) {
     const body = JSON.parse(p.payload ?? "{}");
     if (url === `${BASE}:runQuery`) {
       calls.queries.push(body.structuredQuery);
-      if (o.queryError) return err(o.queryError);
+      const e = queryErrors.shift() ?? o.queryError;
+      if (e) return err(e);
       const docs = o.query?.(body.structuredQuery) ?? [];
       return { status: 200, body: docs.length ? docs.map((document) => ({ document, readTime })) : [{ readTime }] };
     }
@@ -160,11 +169,16 @@ describe("backupSweep", () => {
     expect(calls.fcm).toHaveLength(0);
   });
 
-  test("if FCM fails, the claim is put back for the next run", async () => {
-    const { calls, route } = google({ query: () => [due("r1", { fanoutTier: 1 })], fcmStatus: [503] });
-    const as = loadAppsScript({ props: await props(), route });
+  test("if FCM fails twice, the claim is put back for the next run; once, it's retried and sent", async () => {
+    let g = google({ query: () => [due("r1", { fanoutTier: 1 })], fcmStatus: [503, 503] });
+    let as = loadAppsScript({ props: await props(), route: g.route });
     expect(as.run("backupSweep()")).toMatchObject({ failed: 1 });
-    expect(calls.batches[1][0].update.fields.fanoutTier).toEqual({ integerValue: "1" });
+    expect(g.calls.batches[1][0].update.fields.fanoutTier).toEqual({ integerValue: "1" });
+    g = google({ query: () => [due("r1", { fanoutTier: 1 })], fcmStatus: [503] });
+    as = loadAppsScript({ props: await props(), route: g.route });
+    expect(as.run("backupSweep()")).toMatchObject({ sent: 1, failed: 0 });
+    expect(g.calls.fcm).toHaveLength(2);
+    expect(as.sleeps).toEqual([3000]);
   });
 
   test("over the daily cap: parked at tier 0 like the Worker does; a broken count fails open", async () => {
@@ -192,6 +206,115 @@ describe("backupSweep", () => {
     const as = loadAppsScript({ props: await props(), route, lockBusy: true });
     expect(as.run("backupSweep()")).toBeNull();
     expect(as.fetches).toHaveLength(0);
+  });
+});
+
+describe("B38: Google's temporary errors", () => {
+  const STORAGE = "We're sorry, a server error occurred while reading from storage. Error code INTERNAL.";
+  const SERVER = "We're sorry, a server error occurred. Please wait a bit and try again.";
+  /** Throws `message` on the first `times` calls of each named service call. */
+  const failFirst = (times: Record<string, number>, message = SERVER): Faults => {
+    const left = { ...times };
+    return (call) => (left[call] ?? 0) > 0 ? (left[call]--, message) : undefined;
+  };
+  const always = (calls: string[], message = SERVER): Faults => (call) => calls.includes(call) ? message : undefined;
+  const QUIET = { due: 0, sent: 0, waiting: 0, finished: 0, capped: 0, lost: 0, failed: 0, deferred: 0 };
+
+  test("a storage hiccup reading the properties: one retry after 3 s, and the run goes on", async () => {
+    const { calls, route } = google();
+    const as = loadAppsScript({ props: await props(), route, faults: failFirst({ "properties.get": 1 }, STORAGE) });
+    expect(as.run("backupSweep()")).toEqual(QUIET);
+    expect(as.sleeps).toEqual([3000]);
+    expect(calls.queries).toHaveLength(1);
+    expect(as.props.FAILED_RUNS_IN_A_ROW).toBeUndefined();
+  });
+
+  test("a server error from UrlFetchApp, a 503 from the token endpoint or from Firestore: each retried once in the run", async () => {
+    // The token call throws once, the query gets a 503 once: 2 tries each.
+    let g = google({ queryErrors: [{ status: 503, grpc: "UNAVAILABLE" }] });
+    let as = loadAppsScript({ props: await props(), route: g.route, faults: failFirst({ urlfetch: 1 }) });
+    expect(as.run("backupSweep()")).toEqual(QUIET);
+    expect(as.sleeps).toEqual([3000, 3000]);
+    expect(g.calls.token).toBe(1);
+    expect(g.calls.queries).toHaveLength(2); // the 503, then the answer
+    // The token endpoint answers 503 once.
+    g = google({ tokenStatus: [503] });
+    as = loadAppsScript({ props: await props(), route: g.route });
+    expect(as.run("backupSweep()")).toEqual(QUIET);
+    expect(as.sleeps).toEqual([3000]);
+    // A call that fails both tries fails the run (quietly, see below): never a third try.
+    g = google({ tokenStatus: [503, 503, 503] });
+    as = loadAppsScript({ props: await props(), route: g.route });
+    expect(as.run("backupSweep()")).toBeNull();
+    expect(as.fetches).toHaveLength(2);
+  });
+
+  test("the lock and the token cache: a hiccup is retried; a lock that won't release, or a cache that stays down, doesn't fail the run", async () => {
+    const { calls, route } = google();
+    const lockOnce = failFirst({ "lock.get": 1, "lock.tryLock": 1 });
+    const faults: Faults = (call) => ["lock.release", "cache.get", "cache.put"].includes(call) ? STORAGE : lockOnce(call);
+    const as = loadAppsScript({ props: await props(), route, faults });
+    expect(as.run("backupSweep()")).toEqual(QUIET);
+    expect(as.run("backupSweep()")).toEqual(QUIET);
+    expect(calls.token).toBe(2); // no cache: a new token each run, and the runs still work
+    expect(as.errors.join()).toContain("token cache skipped");
+    expect(as.props.FAILED_RUNS_IN_A_ROW).toBeUndefined();
+  });
+
+  test("errors that last: quiet for 2 runs, the 3rd in a row fails (Apps Script emails); a good run starts the count over", async () => {
+    let broken = true;
+    const g = google({ query: () => [] });
+    const route: Route = (url, p) => broken && url.endsWith(":runQuery") ? { status: 503, body: { error: { status: "UNAVAILABLE" } } } : g.route(url, p);
+    const as = loadAppsScript({ props: await props(), route });
+    expect(as.run("backupSweep()")).toBeNull();
+    expect(as.props.FAILED_RUNS_IN_A_ROW).toBe("1");
+    expect(as.run("backupSweep()")).toBeNull();
+    expect(as.props.FAILED_RUNS_IN_A_ROW).toBe("2");
+    expect(() => as.run("backupSweep()")).toThrow("Google errors in 3 runs in a row (30 min). Last: Firestore 503 UNAVAILABLE");
+    expect(() => as.run("backupSweep()")).toThrow("Google errors in 4 runs in a row (40 min)");
+    expect(as.errors.filter((e) => e.includes('"failedRunsInARow"'))).toHaveLength(4);
+    broken = false;
+    expect(as.run("backupSweep()")).toEqual(QUIET);
+    expect(as.props.FAILED_RUNS_IN_A_ROW).toBeUndefined();
+    expect(as.logs).toContain(JSON.stringify({ backupSweep: "back to normal after 4 failed runs" }));
+    broken = true;
+    expect(as.run("backupSweep()")).toBeNull(); // a new streak starts at 1
+    expect(as.props.FAILED_RUNS_IN_A_ROW).toBe("1");
+  });
+
+  test("if the properties themselves stay down, the run can't count and stays quiet", async () => {
+    const { calls, route } = google();
+    const as = loadAppsScript({ props: await props(), route, faults: always(["properties.get"], STORAGE) });
+    for (let i = 0; i < 4; i++) expect(as.run("backupSweep()")).toBeNull();
+    expect(calls.queries).toHaveLength(0);
+    expect(as.errors.at(-1)).toContain('"failedRunsInARow":"unknown"');
+  });
+
+  test("a count that can't be saved: the run still knows it from the read, and the 3rd still fails", async () => {
+    const { route } = google({ queryError: { status: 500, grpc: "INTERNAL" } });
+    const as = loadAppsScript({ props: await props({ FAILED_RUNS_IN_A_ROW: "2" }), route, faults: always(["properties.set"]) });
+    expect(() => as.run("backupSweep()")).toThrow("Google errors in 3 runs in a row");
+  });
+
+  test("real problems still fail the first run: no key, a revoked key (token 400), a missing role (403), an unknown error", async () => {
+    const { route } = google();
+    expect(() => loadAppsScript({ props: { FIREBASE_PROJECT_ID: PROJECT }, route }).run("backupSweep()"))
+      .toThrow("Script property GCP_SA_JSON is missing");
+    const ok = await props();
+    expect(() => loadAppsScript({ props: ok, route: google({ tokenStatus: [400] }).route }).run("backupSweep()"))
+      .toThrow("token endpoint 400");
+    const denied = loadAppsScript({ props: ok, route: google({ queryError: { status: 403, grpc: "PERMISSION_DENIED" } }).route });
+    expect(() => denied.run("backupSweep()")).toThrow("Firestore 403 PERMISSION_DENIED");
+    expect(denied.sleeps).toEqual([]); // not retried either
+    expect(denied.props.FAILED_RUNS_IN_A_ROW).toBeUndefined();
+    const odd = loadAppsScript({ props: await props(), route, faults: failFirst({ urlfetch: 1 }, "Exception: Invalid argument: key") });
+    expect(() => odd.run("backupSweep()")).toThrow("Invalid argument: key");
+  });
+
+  test("setup starts the count over", async () => {
+    const as = loadAppsScript({ props: await props({ FAILED_RUNS_IN_A_ROW: "2" }), route: google().route });
+    as.run("setup()");
+    expect(as.props.FAILED_RUNS_IN_A_ROW).toBeUndefined();
   });
 });
 

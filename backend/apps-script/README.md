@@ -42,10 +42,14 @@ The **escalation backup** (phase-05 task 5.8, doc 10 §6.4). It's a Google Apps 
    - "Google hasn't verified this app" is expected for your own script: Advanced → Go to LiquidLyf backup → Allow. It asks to "connect to an external service" and "run when you're not present".
    - The log ends with `OK: the key works for liquidlyf-app. backupSweep now runs every 10 minutes.`
 6. **Delete the key file** from Downloads (and the Recycle Bin).
-7. **Failure emails.** Triggers (alarm-clock icon) → the `backupSweep` trigger → edit → Failure notification settings → **Notify me immediately**. A failed run (bad key, missing role) then emails liquidlyf@gmail.com.
+7. **Failure emails.** Triggers (alarm-clock icon) → the `backupSweep` trigger → edit → Failure notification settings → **Notify me immediately**. A failed run then emails liquidlyf@gmail.com:
+   - **At once** for a real problem: no key or a bad one, a key for another project, a missing role (403), a disabled API, or any error the script doesn't know.
+   - **Only on the 3rd failed run in a row (30 minutes)** for Google's own temporary errors: "a server error occurred", "…while reading from storage" (DEADLINE_EXCEEDED, INTERNAL), and 429 or 5xx answers (B38, 18 Dec 2026). Each call is first retried once inside the run, after 3 seconds. Until the 3rd run, a failed run only logs a warning.
+   - The count is the script property `FAILED_RUNS_IN_A_ROW`. It exists only after a failed run, and the next good run (or `setup()`) removes it. Don't add or edit it by hand.
 
 **To check it:**
 - Executions (list icon) shows a run every 10 minutes, each logging `{"backupSweep":{"due":0,...}}`.
+- A run that met one of Google's temporary errors logs a warning `{"backupSweep":"Google error",...,"failedRunsInARow":1}` and still shows as Completed.
 - To test it, stop the Worker's crons, or post a request while the Worker is down: the backup should alert within 20 minutes.
 
 ## Keep it current
