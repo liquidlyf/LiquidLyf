@@ -15,11 +15,12 @@ import androidx.compose.ui.graphics.Color
  *
  * "Calm white, one red" (UI/UX review, D4 a, 17 Nov 2026):
  * - red (primary) is for three things only: the main action, Critical urgency (error) and the
- *   brand (logo, blood-group ring). A choice the person made (a selected chip) may be red too;
+ *   brand (logo, blood-group ring). A choice the person made (a selected chip) may be red too, and
+ *   so may Profile's earned badges (D36, the maintainer's pick, 18 Dec 2026: a red ring and icon);
  * - cards are white (surfaceContainerLowest; dark: surfaceContainerLow) with an outlineVariant
  *   border, on the warm off-white background;
  * - secondaryContainer is a warm grey (UI-02), so tonal buttons and notices are neutral. The pink
- *   primaryContainer is left for the navigation indicator;
+ *   primaryContainer is left for the navigation indicator and the earned badges' fill (D36);
  * - status colours follow one map (COLOR-01, StatusTone): Critical red, Urgent amber, done green,
  *   everything else neutral. tertiary (cyan) is kept for Material's own parts, not for status.
  */
