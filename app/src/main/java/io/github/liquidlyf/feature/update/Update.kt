@@ -17,7 +17,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -27,10 +29,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,6 +52,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.liquidlyf.R
 import io.github.liquidlyf.core.data.update.ApkInstaller
 import io.github.liquidlyf.core.data.update.AppUpdater
+import io.github.liquidlyf.core.data.update.ManualCheck
 import io.github.liquidlyf.core.data.update.UpdateFailure
 import io.github.liquidlyf.core.data.update.UpdateInfo
 import io.github.liquidlyf.core.data.update.UpdateState
@@ -77,6 +84,13 @@ class UpdateViewModel @Inject constructor(private val updater: AppUpdater, priva
     fun cancel() = updater.cancel()
 
     fun notNow() = updater.notNow()
+
+    /** A56: About's "Check for updates". */
+    val manual = updater.manual
+
+    fun checkNow() = updater.checkNow()
+
+    fun clearManual() = updater.clearManual()
 
     fun allowInstallsIntent(): Intent = installer.allowInstallsIntent()
 }
@@ -138,6 +152,57 @@ fun UpdateCard(info: UpdateInfo, step: UpdateStep, actions: UpdateActions, modif
             StepPart(step, actions, main = false, browserAlways = false)
         }
     }
+}
+
+/**
+ * A56, About's "Check for updates" (only in the published build: demo and dev can't update). The
+ * result shows on the row; a newer version brings the same card as Home's, under the row, and
+ * nothing downloads until "Get the update". A required one opens Please update (MainActivity).
+ */
+@Composable
+fun CheckForUpdatesRoute(viewModel: UpdateViewModel = hiltViewModel()) {
+    val check by viewModel.manual.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val step by viewModel.step.collectAsStateWithLifecycle()
+    DisposableEffect(viewModel) { onDispose { viewModel.clearManual() } }
+    val info = (state as? UpdateState.Available)?.info?.takeIf { check == ManualCheck.Found }
+    CheckForUpdates(check, viewModel::checkNow, info, step, info?.let { rememberUpdateActions(viewModel, it) } ?: UpdateActions())
+}
+
+/** The row, and the card under it when [info] (a found update) is there. */
+@Composable
+fun CheckForUpdates(check: ManualCheck, onCheck: () -> Unit, info: UpdateInfo?, step: UpdateStep, actions: UpdateActions) {
+    CheckForUpdatesRow(check, onCheck)
+    if (info != null) UpdateCard(info, step, actions, Modifier.padding(horizontal = screenGutter(), vertical = Spacing.xs))
+}
+
+/** A full row, one button for TalkBack; its second line is the result, said once (a polite live region). */
+@Composable
+private fun CheckForUpdatesRow(check: ManualCheck, onCheck: () -> Unit) {
+    val result = when (check) {
+        ManualCheck.Idle, ManualCheck.Found -> null
+        ManualCheck.Checking -> R.string.update_checking
+        ManualCheck.UpToDate -> R.string.update_up_to_date
+        is ManualCheck.Failed -> if (check.offline) R.string.error_network else R.string.error_unknown
+    }
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.update_check_now)) },
+        supportingContent = result?.let { text ->
+            {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    if (check == ManualCheck.Checking) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text(stringResource(text), color = if (check is ManualCheck.Failed) MaterialTheme.colorScheme.error else Color.Unspecified)
+                }
+            }
+        },
+        leadingContent = { Icon(painterResource(LLIcons.Refresh), contentDescription = null) },
+        // A second tap while it checks does nothing.
+        modifier = Modifier.clickable(role = Role.Button) { if (check != ManualCheck.Checking) onCheck() },
+    )
 }
 
 /** The blocking screen, before everything else: Back leaves the app. It works offline from what was stored. */

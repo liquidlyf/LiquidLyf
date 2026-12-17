@@ -481,8 +481,16 @@ class AccessibilityLabelsTest {
                 version = "1.0.0", onBack = {}, onOpenPrivacy = {}, onOpenTerms = {}, onOpenDeletionPage = {},
                 onOpenMedicalDisclaimer = {}, onOpenHowMatchingWorks = {}, onOpenLicences = {}, onOpenSourceCode = {},
                 onContact = {}, onSendFeedback = {},
+                // A56: the published build's "Check for updates" row, after a check found nothing.
+                updateRow = {
+                    io.github.liquidlyf.feature.update.CheckForUpdates(
+                        io.github.liquidlyf.core.data.update.ManualCheck.UpToDate, {}, null,
+                        io.github.liquidlyf.core.data.update.UpdateStep.Idle, io.github.liquidlyf.feature.update.UpdateActions(),
+                    )
+                },
             )
         }
+        compose.onAllNodes(hasText(str(R.string.update_check_now), substring = true) and hasClickAction()).assertCountEquals(1)
         // AGPL 7(b): forks must keep this line (LICENSING.md); and the source-code link (section 13).
         compose.onNodeWithText(str(R.string.about_based_on)).assertExists()
         compose.onNodeWithText(str(R.string.about_source_code)).assertExists()

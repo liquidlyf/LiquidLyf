@@ -322,6 +322,10 @@
     <string name="update_in_browser">Download in the browser instead</string>
     <string name="update_required_title">Please update LiquidLyf</string>
     <string name="update_required_body">This version is too old to use safely. Updating keeps your account and settings.</string>
+    <!-- A56 (the maintainer, 18 Dec 2026): About's "Check for updates" row. Offline and other errors use error_network and error_unknown. -->
+    <string name="update_check_now">Check for updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_up_to_date">No new update right now.</string>
     <!-- FLOW-08: after "Not for me", on the screen you go back to. -->
     <string name="request_hidden">Request hidden. It won\'t show on Home.</string>
     <string name="action_undo">Undo</string>

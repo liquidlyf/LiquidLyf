@@ -356,6 +356,10 @@
     <string name="update_in_browser">ব্রাউজারে ডাউনলোড করুন</string>
     <string name="update_required_title">LiquidLyf আপডেট করুন</string>
     <string name="update_required_body">এই ভার্সনটি নিরাপদে ব্যবহারের জন্য অনেক পুরোনো। আপডেট করলে আপনার অ্যাকাউন্ট আর সেটিংস যেমন আছে তেমনই থাকবে।</string>
+    <!-- A56, approved 18 Dec 2026 02:03. -->
+    <string name="update_check_now">আপডেট আছে কি না দেখুন</string>
+    <string name="update_checking">আপডেট খোঁজা হচ্ছে…</string>
+    <string name="update_up_to_date">এখন নতুন কোনো আপডেট নেই।</string>
     <!-- FLOW-08: after "Not for me", on the screen you go back to. -->
     <string name="request_hidden">অনুরোধটি লুকানো হয়েছে। হোমে আর দেখাবে না।</string>
     <string name="action_undo">ফিরিয়ে আনুন</string>

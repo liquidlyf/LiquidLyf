@@ -32,6 +32,22 @@ sealed interface UpdateStep {
     data class Failed(val reason: UpdateFailure) : UpdateStep
 }
 
+/** A56: About's "Check for updates", on the row's second line. */
+sealed interface ManualCheck {
+    data object Idle : ManualCheck
+
+    data object Checking : ManualCheck
+
+    /** No newer version for this phone (or outside the rollout, or no stable release). */
+    data object UpToDate : ManualCheck
+
+    /** A newer version: the card shows under the row. Nothing downloads until "Get the update". */
+    data object Found : ManualCheck
+
+    /** [offline]: the app's network words; otherwise its "something went wrong". */
+    data class Failed(val offline: Boolean) : ManualCheck
+}
+
 enum class UpdateFailure {
     /** Offline, or the download stopped. */
     Network,
@@ -84,6 +100,9 @@ class AppUpdater(
     val step: StateFlow<UpdateStep> = current.asStateFlow()
 
     private var download: Job? = null
+
+    private val manualState = MutableStateFlow<ManualCheck>(ManualCheck.Idle)
+    val manual: StateFlow<ManualCheck> = manualState.asStateFlow()
 
     /** The checked APK of the version on offer, so "Retry" after Android's "no" needn't download again. */
     private var ready: Pair<Int, File>? = null
@@ -167,6 +186,38 @@ class AppUpdater(
         download?.cancel()
         download = null
         if (current.value != UpdateStep.Installing) current.value = UpdateStep.Idle
+    }
+
+    /**
+     * A56, About's "Check for updates". A second tap while checking does nothing. A required
+     * update shows Please update at once (the person asked); a newer one shows the card, and
+     * nothing downloads until "Get the update".
+     */
+    fun checkNow() {
+        if (manualState.value == ManualCheck.Checking) return
+        manualState.value = ManualCheck.Checking
+        scope.launch {
+            val result = try {
+                checker.checkNow()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                UpdateCheck.Failed
+            }
+            manualState.value = when (result) {
+                UpdateCheck.Offline -> ManualCheck.Failed(offline = true)
+                UpdateCheck.Failed -> ManualCheck.Failed(offline = false)
+                else -> {
+                    refresh(requiredNow = true)
+                    if (shown.value == UpdateState.None) ManualCheck.UpToDate else ManualCheck.Found
+                }
+            }
+        }
+    }
+
+    /** Leaving About: the row starts afresh next time (a check under way still finishes and is saved). */
+    fun clearManual() {
+        if (manualState.value != ManualCheck.Checking) manualState.value = ManualCheck.Idle
     }
 
     /** "Not now": the card goes for a few days ([AppUpdateChecker.DISMISS_FOR]). */

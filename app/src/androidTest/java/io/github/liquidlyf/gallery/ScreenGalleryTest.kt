@@ -1157,8 +1157,25 @@ class ScreenGalleryTest {
         }
         val downloading = io.github.liquidlyf.core.data.update.UpdateStep.Downloading(2_090_000, 4_974_017) // 42%
         val failed = { reason: io.github.liquidlyf.core.data.update.UpdateFailure -> io.github.liquidlyf.core.data.update.UpdateStep.Failed(reason) }
+        // A56: About's "Check for updates" row and what it shows.
+        val about = { check: io.github.liquidlyf.core.data.update.ManualCheck, found: Boolean ->
+            @Composable {
+                AboutScreen(BuildConfig.VERSION_NAME, onBack = {}, onOpenPrivacy = {}, onOpenTerms = {}, onOpenDeletionPage = {}, onOpenMedicalDisclaimer = {},
+                    onOpenHowMatchingWorks = {}, onOpenLicences = {}, onOpenSourceCode = {}, onContact = {}, onSendFeedback = {},
+                    updateRow = {
+                        io.github.liquidlyf.feature.update.CheckForUpdates(
+                            check, {}, info.takeIf { found }, io.github.liquidlyf.core.data.update.UpdateStep.Idle, actions,
+                        )
+                    })
+            }
+        }
         val tab = TopLevelDestination.HOME
         gallery(
+            Shot("update-about", content = about(io.github.liquidlyf.core.data.update.ManualCheck.Idle, false)),
+            Shot("update-about-checking", animated = true, content = about(io.github.liquidlyf.core.data.update.ManualCheck.Checking, false)),
+            Shot("update-about-up-to-date", content = about(io.github.liquidlyf.core.data.update.ManualCheck.UpToDate, false)),
+            Shot("update-about-offline", content = about(io.github.liquidlyf.core.data.update.ManualCheck.Failed(offline = true), false)),
+            Shot("update-about-found", content = about(io.github.liquidlyf.core.data.update.ManualCheck.Found, true)),
             Shot("update-card", tab, content = home(io.github.liquidlyf.core.data.update.UpdateStep.Idle, true)),
             Shot("update-card-notifications-off", tab, content = home(io.github.liquidlyf.core.data.update.UpdateStep.Idle, false)),
             Shot("update-card-allow", tab, content = home(io.github.liquidlyf.core.data.update.UpdateStep.NeedsPermission, true)),

@@ -49,6 +49,7 @@ import io.github.liquidlyf.core.designsystem.currentAppLocale
 import io.github.liquidlyf.core.designsystem.screenGutter
 import io.github.liquidlyf.core.util.Links
 import io.github.liquidlyf.core.util.rememberSafeIntentLauncher
+import io.github.liquidlyf.feature.update.CheckForUpdatesRoute
 
 /** "Version 1.0.0", plus the flavour on test builds so a screenshot shows which build it was. */
 internal fun versionLabel(): String =
@@ -84,6 +85,8 @@ fun AboutRoute(
         onOpenSourceCode = { links.openUrl(Links.SOURCE_CODE) },
         onContact = { links.email(Links.SUPPORT_EMAIL, contactSubject) },
         onSendFeedback = { links.email(Links.SUPPORT_EMAIL, feedbackSubject, feedbackBody) },
+        // A56: only the published build can update itself (demo and dev never do).
+        updateRow = if (BuildConfig.FLAVOR == "prod") ({ CheckForUpdatesRoute() }) else null,
     )
 }
 
@@ -101,6 +104,8 @@ internal fun AboutScreen(
     onOpenSourceCode: () -> Unit,
     onContact: () -> Unit,
     onSendFeedback: () -> Unit,
+    /** A56: "Check for updates", right under the version. */
+    updateRow: (@Composable () -> Unit)? = null,
 ) {
     Scaffold(topBar = { LLTopBar(title = stringResource(R.string.title_about), onBack = onBack) }) { padding ->
         Column(
@@ -118,6 +123,7 @@ internal fun AboutScreen(
                 Text(stringResource(R.string.about_version, version), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(stringResource(R.string.about_tagline), style = MaterialTheme.typography.bodyLarge)
             }
+            updateRow?.invoke()
             LinkRow(R.string.title_how_matching_works, onClick = onOpenHowMatchingWorks)
             LinkRow(R.string.title_medical_disclaimer, onClick = onOpenMedicalDisclaimer)
             LinkRow(R.string.about_privacy, onClick = onOpenPrivacy)

@@ -38,8 +38,11 @@ sealed interface UpdateCheck {
     /** GitHub answered: [info] is the newest stable release's update.json, null while there's none. */
     data class Checked(val info: UpdateInfo?) : UpdateCheck
 
-    /** Offline or an error: try again on the next open or the next daily run. */
+    /** GitHub answered with an error: try again on the next open or the next daily run. */
     data object Failed : UpdateCheck
+
+    /** No connection (A56: "Check for updates" then says so with the app's network words). Tried again like [Failed]. */
+    data object Offline : UpdateCheck
 
     /** Builds that aren't the published app (demo, dev) never ask: their app ID differs from the APK's. */
     data object Off : UpdateCheck
@@ -78,6 +81,7 @@ class AppUpdateChecker(
 
             val info = when (val reply = fetch()) {
                 Reply.Failed -> return@withContext UpdateCheck.Failed
+                Reply.Offline -> return@withContext UpdateCheck.Offline
                 Reply.NoRelease -> null
                 // A broken file: keep what we knew. A fixed release replaces it tomorrow.
                 is Reply.Body -> AppUpdates.parse(reply.text) ?: state.info
@@ -116,6 +120,8 @@ class AppUpdateChecker(
         data class Body(val text: String) : Reply
 
         data object Failed : Reply
+
+        data object Offline : Reply
     }
 
     private suspend fun fetch(): Reply = withContext(Dispatchers.IO) {
@@ -136,8 +142,23 @@ class AppUpdateChecker(
         } catch (e: CancellationException) {
             throw e
         } catch (_: IOException) {
-            Reply.Failed
+            Reply.Offline
         }
+    }
+
+    /**
+     * A56, About's "Check for updates": now, whatever the 24 h timer says, and saved like a daily
+     * check. "Not now" no longer hides the card (asking means wanting it); the rollout still counts.
+     */
+    suspend fun checkNow(): UpdateCheck {
+        if (!enabled) return UpdateCheck.Off
+        withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val state = store.read()
+                if (state.dismissedVersionCode != null) store.write(state.copy(dismissedVersionCode = null, dismissedAtMillis = null))
+            }
+        }
+        return checkIfDue(Duration.ZERO)
     }
 
     companion object {

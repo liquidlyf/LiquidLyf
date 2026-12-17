@@ -82,7 +82,7 @@ class DailyCheckWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val updates = graph.updates().checkIfDue(after)
         // Offline in practice, though the network constraint was met: a couple of retries with
         // WorkManager's backoff, then wait for the next open or the next day.
-        val failed = hospitals == HospitalRefresh.Failed || updates == UpdateCheck.Failed
+        val failed = hospitals == HospitalRefresh.Failed || updates == UpdateCheck.Failed || updates == UpdateCheck.Offline
         return if (failed && runAttemptCount < 2) Result.retry() else Result.success()
     }
 }

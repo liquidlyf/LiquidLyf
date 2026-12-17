@@ -275,6 +275,72 @@ class AppUpdaterTest {
         updater.stateIs { it is UpdateState.Required }
     }
 
+    private suspend fun AppUpdater.manualIs(expected: ManualCheck) = real { manual.first { it == expected } }
+
+    /** What GitHub's update.json says next, without checking yet. */
+    private fun answer(version: Int = 12, rollout: Int = 100) = server.enqueue(
+        MockResponse.Builder().code(200).body(
+            """{"versionCode": $version, "versionName": "1.0.$version",
+                "apkUrl": "https://github.com/liquidlyf/LiquidLyf/releases/download/v1.0.$version/LiquidLyf.apk",
+                "sha256": "${"a".repeat(64)}", "notesUrl": "https://github.com/liquidlyf/LiquidLyf/releases/tag/v1.0.$version",
+                "rolloutPercent": $rollout, "apkSizeBytes": 100}""",
+        ).build(),
+    )
+
+    @Test
+    fun `Check for updates asks now, ignores Not now, and downloads nothing by itself`() = runTest {
+        offer(version = 12)
+        val updater = updater()
+        updater.stateIs { it is UpdateState.Available }
+        updater.notNow()
+        updater.stateIs { it == UpdateState.None }
+        // Minutes later: the 24 h timer would say "not due", and Not now hides the card.
+        now += Duration.ofMinutes(5)
+        answer(version = 12)
+        updater.checkNow()
+        updater.manualIs(ManualCheck.Found)
+        assertTrue(updater.state.value is UpdateState.Available)
+        assertEquals(2, server.requestCount)
+        assertEquals(UpdateStep.Idle, updater.step.value)
+        assertEquals(0, downloads)
+    }
+
+    @Test
+    fun `Check for updates respects the rollout`() = runTest {
+        val updater = updater()
+        answer(version = 12, rollout = 0)
+        updater.checkNow()
+        updater.manualIs(ManualCheck.UpToDate)
+        assertEquals(UpdateState.None, updater.state.value)
+    }
+
+    @Test
+    fun `Check for updates says offline, or that something went wrong`() = runTest {
+        val updater = updater()
+        server.enqueue(MockResponse.Builder().code(503).build())
+        updater.checkNow()
+        updater.manualIs(ManualCheck.Failed(offline = false))
+        server.close()
+        updater.checkNow()
+        updater.manualIs(ManualCheck.Failed(offline = true))
+    }
+
+    @Test
+    fun `Check for updates that finds a required one opens Please update at once`() = runTest {
+        val updater = updater()
+        server.enqueue(
+            MockResponse.Builder().code(200).body(
+                """{"versionCode": 12, "versionName": "1.0.12",
+                    "apkUrl": "https://github.com/liquidlyf/LiquidLyf/releases/download/v1.0.12/LiquidLyf.apk",
+                    "sha256": "${"a".repeat(64)}", "notesUrl": "https://github.com/liquidlyf/LiquidLyf/releases/tag/v1.0.12",
+                    "minSupportedVersionCode": 12}""",
+            ).build(),
+        )
+        updater.checkNow()
+        updater.manualIs(ManualCheck.Found)
+        assertTrue(updater.state.value is UpdateState.Required)
+    }
+
     @Test
     fun `nothing offered, nothing happens`() = runTest {
         val updater = updater()
