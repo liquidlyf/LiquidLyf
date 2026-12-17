@@ -176,6 +176,22 @@ describe("retention clean-up (emulator)", () => {
     expect(JSON.parse((await env.CACHE.get(CURSOR_KEY, "json")) ? JSON.stringify(await env.CACHE.get(CURSOR_KEY, "json")) : "null").name).toContain("requests/old");
     expect(await retention(env, NOW)).toEqual({ requests: 0, responses: 0, inbox: 0, reports: 0, adminLog: 0, unlisted: 0 });
   });
+
+  test("B37: 350 old inbox items: 300 go on the first day, the other 50 the next; a recent one stays", async () => {
+    const env = emulatorEnv();
+    const old = new Date(Date.now() - 70 * DAY);
+    const paths = Array.from({ length: 350 }, (_, i) => `users/u${i % 7}/notifications/n${i}`);
+    for (let i = 0; i < paths.length; i += 50) {
+      await Promise.all(paths.slice(i, i + 50).map((p) => putDoc(p, { type: "NEW_OFFER", createdAt: old })));
+    }
+    await putDoc("users/u1/notifications/new", { type: "NEW_OFFER", createdAt: new Date(Date.now() - DAY) });
+
+    expect(await retention(env, NOW)).toMatchObject({ inbox: 300 });
+    expect(await retention(env, NOW)).toMatchObject({ inbox: 50 });
+    expect(await retention(env, NOW)).toMatchObject({ inbox: 0 });
+    for (const p of [paths[0], paths[349]]) expect(await getDoc(p)).toBeNull();
+    expect(await getDoc("users/u1/notifications/new")).not.toBeNull();
+  }, 60_000);
 });
 
 describe("D23 unlist (emulator, in the retention run)", () => {
