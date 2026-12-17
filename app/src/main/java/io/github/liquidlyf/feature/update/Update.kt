@@ -166,7 +166,9 @@ fun CheckForUpdatesRoute(viewModel: UpdateViewModel = hiltViewModel()) {
     val step by viewModel.step.collectAsStateWithLifecycle()
     DisposableEffect(viewModel) { onDispose { viewModel.clearManual() } }
     val info = (state as? UpdateState.Available)?.info?.takeIf { check == ManualCheck.Found }
-    CheckForUpdates(check, viewModel::checkNow, info, step, info?.let { rememberUpdateActions(viewModel, it) } ?: UpdateActions())
+    // After "Not now" on the card, the row starts afresh instead of saying "Update available" over nothing.
+    val shown = if (check == ManualCheck.Found && info == null) ManualCheck.Idle else check
+    CheckForUpdates(shown, viewModel::checkNow, info, step, info?.let { rememberUpdateActions(viewModel, it) } ?: UpdateActions())
 }
 
 /** The row, and the card under it when [info] (a found update) is there. */
@@ -180,7 +182,9 @@ fun CheckForUpdates(check: ManualCheck, onCheck: () -> Unit, info: UpdateInfo?, 
 @Composable
 private fun CheckForUpdatesRow(check: ManualCheck, onCheck: () -> Unit) {
     val result = when (check) {
-        ManualCheck.Idle, ManualCheck.Found -> null
+        ManualCheck.Idle -> null
+        // D's §41: said by the live region, so TalkBack hears the result, not only "Checking…".
+        ManualCheck.Found -> R.string.update_available_title
         ManualCheck.Checking -> R.string.update_checking
         ManualCheck.UpToDate -> R.string.update_up_to_date
         is ManualCheck.Failed -> if (check.offline) R.string.error_network else R.string.error_unknown
