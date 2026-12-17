@@ -141,7 +141,8 @@ LiquidLyf-এর সার্ভারে আপনার অ্যাকাউ�
   অ্যান্ড্রয়েড ভার্সন, অ্যাপের ভার্সন, অ্যাপ তখন কী করছিল, আর একটা র‍্যান্ডম ইনস্টলেশন আইডি। এতে কোনো
   নাম, ফোন নম্বর বা রক্তের গ্রুপ থাকে না।
 - **প্রতিদিনের চেক:** দিনে মোটামুটি একবার অ্যাপ GitHub থেকে দুটো ছোট ফাইল ডাউনলোড করে: হাসপাতালের
-  তালিকা, আর অ্যাপের সবচেয়ে নতুন ভার্সনের তথ্য, যাতে আপডেট এলে আপনাকে জানাতে পারে। যেকোনো ডাউনলোডের মতো
+  তালিকা, আর অ্যাপের সবচেয়ে নতুন ভার্সনের তথ্য, যাতে আপডেট এলে আপনাকে জানাতে পারে।
+  **"আপডেট আছে কি না দেখুন"** চাপলেও অ্যাপ তখনই নতুন ভার্সনের তথ্যটা ডাউনলোড করে। যেকোনো ডাউনলোডের মতো
   এখানেও GitHub আপনার ফোনের IP ঠিকানা দেখে। এ ছাড়া এই চেকে অ্যাপ আপনার বা আপনার অ্যাকাউন্টের কোনো তথ্য
   পাঠায় না। **"আপডেট নিন"** চাপলে অ্যাপ নতুন ভার্সনটাও GitHub থেকে ডাউনলোড করে, আর এবারও GitHub আপনার
   ফোনের IP ঠিকানা দেখে।
@@ -149,7 +150,8 @@ LiquidLyf-এর সার্ভারে আপনার অ্যাকাউ�
 <!-- The daily checks line (17 Nov 2026): meaning-checked (3 blind rounds) and reviewed by the maintainer
      (C20, 17 Nov 2026, OK as written). Its last sentence, the in-app update download ("update a",
      17 Nov 2026), was meaning-checked and reviewed by the maintainer (C22, 18 Nov 2026, OK as
-     written). It goes live with the hospital list's website build. -->
+     written). It goes live with the hospital list's website build. Its second sentence, the manual
+     check ("আপডেট আছে কি না দেখুন", A56), is the maintainer's own wording (C37 = a, 18 Dec 2026). -->
 
 <!-- v1.1: add when the features ship (Telegram phone verification, approximate location). -->
 

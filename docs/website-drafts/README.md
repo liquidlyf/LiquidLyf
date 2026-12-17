@@ -100,7 +100,7 @@ home-screen icon. Run it after the logo or the tagline changes (it needs Chrome 
 | Placeholder | Filled in when |
 |---|---|
 | `[PUBLISHER]`, `[COUNTRY OR POSTAL ADDRESS]` | "the LiquidLyf maintainers", Bangladesh (C11, 15 Nov 2026), until the lawyer (C7) says more is needed. No personal name or address on a public page. The privacy policy must name whoever is responsible for the data |
-| `[EFFECTIVE DATE]` | By `build_site.py --date`, on the day the page goes live or changes |
+| `[EFFECTIVE DATE]` | By `build_site.py --date`, on the day the page goes live or changes. When only the Privacy Policy changes, add `--terms-date` with the Terms' own date, so the Terms don't look changed (privacy 18 Dec 2026 for A56's manual check, C37; Terms still 20 Nov 2026) |
 | `[CONTENTS]` | By `build_site.py`: the list of the page's numbered sections, with anchors `#s1`, `#s2`… |
 | `[SHA-256 FINGERPRINT]` | After the release signing key exists (Phase 10.1): the key's SHA-256 as `apksigner verify --print-certs` shows it, written the way AppVerifier writes it (32 pairs of capital letters and digits, with colons), on the line under the app ID |
 | `[QR CODE]` | A QR code image for posters (Phase 10.3) |

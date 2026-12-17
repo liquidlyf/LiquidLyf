@@ -164,7 +164,8 @@ sign out, or once you finish the steps and they're saved to your account.
   model, Android version, app version, what the app was doing and a random installation ID. They
   contain no names, phone numbers or blood groups.
 - **Daily checks:** about once a day, the app downloads two small files from GitHub: the hospital
-  list, and the details of the newest app version, so it can tell you when an update is available. As
+  list, and the details of the newest app version, so it can tell you when an update is available.
+  When you tap **Check for updates**, the app downloads the new version's details right away too. As
   with any download, GitHub sees your phone's IP address. The app sends nothing else about you or
   your account with these checks. When you tap **Get the update**, the app downloads the new version
   from GitHub too, and GitHub again sees your IP address.
@@ -183,7 +184,10 @@ sign out, or once you finish the steps and they're saved to your account.
      OkHttp client (not Android's DownloadManager, which would add the Android version and phone
      model), so the same headers and no IDs; the file comes from the release's download link, which
      redirects to GitHub's file host (release-assets.githubusercontent.com). If that ever changes,
-     say so here. -->
+     say so here.
+     The manual check (A56, About → "Check for updates", beta.2; C37 = a, 18 Dec 2026), confirmed by A
+     on 18 Dec 2026: a tap does the same plain GET of update.json (about 400 bytes) on the same client,
+     with the same headers and no IDs; it doesn't refresh the hospital list, which stays daily. -->
 
 <!-- v1.1: add when the features ship.
 - **Phone verification with Telegram:** if you choose to verify your number, Telegram shares your

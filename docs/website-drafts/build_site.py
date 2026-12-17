@@ -10,7 +10,9 @@ Usage, from the app repo's root:
         --address "Bangladesh" --address-bn "বাংলাদেশ"
 
 Options:
-    --released            v1.0 is on GitHub Releases: publish the full download page and the home
+    --terms-date YYYY-MM-DD  the Terms keep their own effective date when only the Privacy Policy
+                          changed (default: --date)
+    --released           v1.0 is on GitHub Releases: publish the full download page and the home
                           page's download button. Without it, /download says "coming soon".
     --allow-placeholders  for a preview only: keep any [PLACEHOLDER] that has no value.
 
@@ -283,6 +285,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("out", type=pathlib.Path, help="the website repo's folder")
     ap.add_argument("--date", required=True, help="effective date of the Privacy Policy and Terms, YYYY-MM-DD")
+    ap.add_argument("--terms-date", default="",
+                    help="the Terms' own effective date, YYYY-MM-DD, when only the Privacy Policy changed (default: --date)")
     ap.add_argument("--publisher", default="")
     ap.add_argument("--publisher-bn", default="", help="the publisher in Bangla (default: --publisher)")
     ap.add_argument("--address", default="")
@@ -295,6 +299,7 @@ def main() -> None:
     if out == REPO or REPO in out.parents:
         raise SystemExit(f"refusing to build inside the app repo: {out}")
     date = dt.date.fromisoformat(a.date)
+    terms_date = dt.date.fromisoformat(a.terms_date) if a.terms_date else date
 
     sources: dict[pathlib.Path, pathlib.Path] = {}
     for lang, prefix in (("en", ""), ("bn", "bn/")):
@@ -317,7 +322,7 @@ def main() -> None:
         for c in open_checks(text):
             print(f"  {src.relative_to(HERE)}: {c}")
         page = publish_page(text, {
-            "[EFFECTIVE DATE]": long_date(date, lang),
+            "[EFFECTIVE DATE]": long_date(terms_date if rel.name == "terms.md" else date, lang),
             "[PUBLISHER]": (a.publisher_bn or a.publisher) if lang == "bn" else a.publisher,
             "[COUNTRY OR POSTAL ADDRESS]": (a.address_bn or a.address) if lang == "bn" else a.address,
         }, lang)
