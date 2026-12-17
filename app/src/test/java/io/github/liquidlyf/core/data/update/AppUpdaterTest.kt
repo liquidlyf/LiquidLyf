@@ -61,18 +61,27 @@ class AppUpdaterTest {
     @After fun tearDown() = server.close()
 
     private class FakeInstalls(var allowed: Boolean = true, var throwOnInstall: Boolean = false) : ApkInstalls {
-        val installed = mutableListOf<File>()
+        /** Written on the installer's own thread (as Android's), read by the test. */
+        val installed: MutableList<File> = java.util.concurrent.CopyOnWriteArrayList()
         val refusals = MutableSharedFlow<Int>(extraBufferCapacity = 1)
         override fun canInstall() = allowed
         override fun install(apk: File) {
             if (throwOnInstall) throw IOException("no space")
+            // Copying into Android's install session takes a moment: a test that doesn't wait for it fails every time.
+            Thread.sleep(20)
             installed += apk
         }
         override val failures: Flow<Int> = refusals
     }
 
-    private fun TestScope.updater(flags: FakeFeatureFlags = FakeFeatureFlags()) =
-        AppUpdater(checker, downloader, installs, flags, installedVersionCode = 11, scope = backgroundScope).also { it.onAppVisible() }
+    /**
+     * [opened]: as at the app's start (onAppVisible), whose refresh runs on its own thread. A test
+     * that publishes a required update right after must not open first, or that refresh may read it
+     * (Please update at once) or not (the card), depending on the machine's speed (release run
+     * 50158249832 failed on CI so, while the same commit passed minutes before).
+     */
+    private fun TestScope.updater(flags: FakeFeatureFlags = FakeFeatureFlags(), opened: Boolean = true) =
+        AppUpdater(checker, downloader, installs, flags, installedVersionCode = 11, scope = backgroundScope).also { if (opened) it.onAppVisible() }
 
     /** GitHub's update.json now offers [version]. */
     private suspend fun offer(version: Int = 12, minSupported: Int = 0, rollout: Int = 100) {
@@ -89,7 +98,7 @@ class AppUpdaterTest {
 
     /** The checker and the install run on real threads: wait in real time, not runTest's virtual time. */
     private suspend fun <T> real(block: suspend () -> T): T =
-        withContext(Dispatchers.Default.limitedParallelism(1)) { withTimeout(5_000) { block() } }
+        withContext(Dispatchers.Default.limitedParallelism(1)) { withTimeout(30_000) { block() } }
 
     private suspend fun AppUpdater.stepIs(expected: UpdateStep) = real { step.first { it == expected } }
 
@@ -104,6 +113,8 @@ class AppUpdaterTest {
         updater.stateIs { it is UpdateState.Available }
         updater.getUpdate()
         updater.stepIs(UpdateStep.Installing)
+        // "Installing" shows just before the file goes to Android's installer, on its own thread.
+        until { installs.installed.isNotEmpty() }
         assertEquals(listOf(apk), installs.installed)
         assertEquals(1, downloads)
     }
@@ -193,7 +204,8 @@ class AppUpdaterTest {
         updater.stateIs { it is UpdateState.Available }
         updater.getUpdate()
         updater.stepIs(UpdateStep.Installing)
-        // The person tapped Cancel in Android's question.
+        // Android answers only after the file is handed over (the session's commit): then the person taps Cancel.
+        until { installs.installed.size == 1 }
         installs.refusals.emit(3)
         updater.stepIs(UpdateStep.Failed(UpdateFailure.Install))
         updater.getUpdate()
@@ -226,6 +238,8 @@ class AppUpdaterTest {
         assertTrue(installs.installed.isEmpty())
         updater.onAppVisible()
         updater.stepIs(UpdateStep.Installing)
+        // Release run 50158249832 failed here on CI: the list was read before the installer's thread added to it.
+        until { installs.installed.isNotEmpty() }
         assertEquals(listOf(apk), installs.installed)
     }
 
@@ -255,7 +269,7 @@ class AppUpdaterTest {
 
     @Test
     fun `a required update can't be hidden, and shows only at an open or a return`() = runTest {
-        val updater = updater()
+        val updater = updater(opened = false)
         offer(version = 12, minSupported = 12)
         // Found while the app is in use: the card for now, never over a half-filled form.
         updater.stateIs { it is UpdateState.Available }
@@ -356,7 +370,7 @@ class AppUpdaterTest {
 
     @Test
     fun `Not now on a required update's card hides it only until the next open or return`() = runTest {
-        val updater = updater()
+        val updater = updater(opened = false)
         offer(version = 12, minSupported = 12)
         updater.stateIs { it is UpdateState.Available }
         updater.notNow()

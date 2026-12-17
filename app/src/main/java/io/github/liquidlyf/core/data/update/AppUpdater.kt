@@ -102,16 +102,23 @@ class AppUpdater(
     private var download: Job? = null
 
     /** The card stands in for a required update found mid-use (shown as Please update at the next open or return). */
-    private var requiredAsCard = false
+    @Volatile private var requiredAsCard = false
 
     /** D's §40 d: "Not now" on that card hides it until the next open or return. */
-    private var requiredCardHidden = false
+    @Volatile private var requiredCardHidden = false
 
     private val manualState = MutableStateFlow<ManualCheck>(ManualCheck.Idle)
     val manual: StateFlow<ManualCheck> = manualState.asStateFlow()
 
     /** The checked APK of the version on offer, so "Retry" after Android's "no" needn't download again. */
-    private var ready: Pair<Int, File>? = null
+    @Volatile private var ready: Pair<Int, File>? = null
+
+    /**
+     * [visible] and [waiting] change together under it: the download ends on a background thread
+     * (the app's scope) while the person may come back on the main one. Without it, the file could
+     * be put aside just after the return looked for it, and wait for the next return.
+     */
+    private val handover = Any()
 
     /** On screen (MainActivity's onStart to onStop). Android 10+ won't let a hidden app open its installer. */
     private var visible = false
@@ -123,7 +130,7 @@ class AppUpdater(
         // A check (the daily one, or at the app's start) or "Not now" saved something.
         scope.launch { checker.changes.collect { refresh(requiredNow = false) } }
         scope.launch {
-            installs.failures.collect { if (current.value == UpdateStep.Installing) current.value = UpdateStep.Failed(UpdateFailure.Install) }
+            installs.failures.collect { current.compareAndSet(UpdateStep.Installing, UpdateStep.Failed(UpdateFailure.Install)) }
         }
     }
 
@@ -169,7 +176,8 @@ class AppUpdater(
                     is ApkDownload.Progress -> current.value = UpdateStep.Downloading(d.bytes, d.total)
                     is ApkDownload.Ready -> {
                         ready = info.versionCode to d.apk
-                        if (visible) install(d.apk) else waiting = d.apk
+                        val now = synchronized(handover) { visible.also { if (!it) waiting = d.apk } }
+                        if (now) install(d.apk)
                     }
                     is ApkDownload.Failed -> current.value = UpdateStep.Failed(
                         if (d.reason == ApkDownload.Reason.WrongFile) UpdateFailure.WrongFile else UpdateFailure.Network,
@@ -250,26 +258,26 @@ class AppUpdater(
      * by itself: the card is back, ready for one tap.
      */
     fun onAppVisible() {
-        visible = true
+        val away = synchronized(handover) {
+            visible = true
+            waiting.also { waiting = null }
+        }
         scope.launch { refresh() }
         when (current.value) {
             UpdateStep.NeedsPermission -> if (installs.canInstall()) {
                 current.value = UpdateStep.Idle
                 getUpdate()
             }
-            UpdateStep.Installing -> current.value = UpdateStep.Failed(UpdateFailure.Install)
+            UpdateStep.Installing -> current.compareAndSet(UpdateStep.Installing, UpdateStep.Failed(UpdateFailure.Install))
             else -> Unit
         }
         // Downloaded while away: Android's question now.
-        waiting?.let { apk ->
-            waiting = null
-            download = scope.launch { install(apk) }
-        }
+        if (away != null) download = scope.launch { install(away) }
     }
 
     /** MainActivity.onStop. */
     fun onAppHidden() {
-        visible = false
+        synchronized(handover) { visible = false }
     }
 
     private fun offered(): UpdateInfo? = when (val s = shown.value) {
