@@ -6,6 +6,7 @@
 // stays unchanged. An explicit minute list, because Cloudflare's docs don't show range/step.
 //
 // Each run: 1 KV read + 1 COUNT read. Only when there are new reports: 1 FCM send + 1 KV write.
+// Being the quietest run, it also renews the shared Google token (B36, see google-auth.ts).
 // The push carries only a count, never IDs or text: anyone can subscribe to a topic. The
 // admin's app then reads the reports, which the rules allow for admins only.
 import type { Env } from "./env";
@@ -43,7 +44,7 @@ export async function alertNewReports(env: Env, now = new Date()): Promise<Repor
     return log({ new: 0, sent: false, started: true });
   }
 
-  const token = await getAccessToken(env, "cron");
+  const token = await getAccessToken(env, "renew"); // this quiet run renews the token (B36)
   const n = await new Firestore(env, token).count(newReportsQuery(after, now), REPORT_COUNT_UPTO);
   if (n === 0) return log({ new: 0, sent: false });
 

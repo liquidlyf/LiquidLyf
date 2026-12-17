@@ -1,5 +1,5 @@
 // Mint a Google OAuth2 access token from the service-account key with WebCrypto.
-// One token covers Firestore and FCM. Cached in memory and in KV; the crons renew it early.
+// One token covers Firestore and FCM. Cached in memory and in KV; the report-alert run renews it early.
 import { emulatorMode, type Env } from "./env";
 import { JWT_GRANT, jwtClaims, TOKEN_URL } from "./oauth";
 
@@ -49,12 +49,17 @@ export function resetAuthCacheForTests() {
 }
 
 /**
- * Seconds a cached token must still be valid to be used. The crons (every 5 min) renew it
- * 15 min early, so an app's call almost never has to mint one: minting (import the key,
- * sign the JWT) costs a few ms of CPU, and the Free plan allows 10 ms a call. A call
- * finishes well within the 2 min it keeps; if the crons stop, calls still renew it then.
+ * Seconds a cached token must still be valid to be used, by caller. Minting (import the key,
+ * sign the JWT) costs ~3 ms of CPU, and the Free plan allows 10 ms a run, so one quiet run
+ * pays for it (B36, 18 Dec 2026):
+ *   - renew: the report alert (every 5 min; usually 1 KV read + 1 count) renews it 20 min early;
+ *   - cron: the sweep, expiry and retention only under 10 min, a fallback if the report
+ *     alerts stop; while they run, a busy sweep never mints;
+ *   - request: an app's call uses it down to 2 min, which it finishes well within; if the
+ *     crons stop, calls still renew it then.
+ * A Google token lives 60 min, so it's renewed every 40-45 min: ~34 KV writes a day.
  */
-export const MIN_VALID_SEC = { request: 120, cron: 900 } as const;
+export const MIN_VALID_SEC = { request: 120, cron: 600, renew: 1200 } as const;
 
 export async function getAccessToken(env: Env, caller: keyof typeof MIN_VALID_SEC = "request"): Promise<string> {
   if (emulatorMode(env)) return "owner"; // the emulator's admin token: bypasses rules
