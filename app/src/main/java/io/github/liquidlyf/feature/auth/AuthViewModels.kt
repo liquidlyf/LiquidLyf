@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -228,8 +229,16 @@ class VerifyEmailViewModel @Inject constructor(
     private var countdown: Job? = null
 
     init {
-        // An email was just sent (sign-up) or is on its way: wait before offering another.
+        // An email was just sent (sign-up, Add password) or is on its way: wait before offering another.
         startCooldown()
+        // A53-2: unless the app's own mail didn't go. Then Resend is ready at once, and the reason
+        // shows. At sign-up the page opens while the mail is still on its way, so this listens.
+        viewModelScope.launch {
+            auth.ownVerificationError.filterNotNull().collect { error ->
+                countdown?.cancel()
+                state.update { it.copy(resendIn = 0, message = error.messageRes) }
+            }
+        }
     }
 
     fun resend() {

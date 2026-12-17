@@ -82,6 +82,13 @@ interface AuthRepository {
 
     suspend fun sendVerification(): AppResult<Unit>
 
+    /**
+     * A53-2: why the app's own verification mail (at sign-up, or after Add password) didn't go;
+     * null once a mail went. Verify email then offers Resend at once, instead of waiting 60 s for
+     * a mail that isn't coming. In memory only.
+     */
+    val ownVerificationError: StateFlow<AppError?>
+
     /** Re-reads the user and refreshes the ID token, so Firestore sees a new `email_verified`. */
     suspend fun reloadUser(): AppResult<AuthUser?>
 
@@ -137,6 +144,9 @@ class FirebaseAuthRepository @Inject constructor(
     private val claimsState = MutableStateFlow(Claims())
     override val claims: StateFlow<Claims> = claimsState.asStateFlow()
 
+    private val ownSendError = MutableStateFlow<AppError?>(null)
+    override val ownVerificationError: StateFlow<AppError?> = ownSendError.asStateFlow()
+
     init {
         // A singleton for the whole process: the listeners live as long as the app does.
         auth.addAuthStateListener { state.value = it.currentUser?.toAuthUser() }
@@ -166,10 +176,26 @@ class FirebaseAuthRepository @Inject constructor(
         // email must still go out (A15: without this, the first email was never sent).
         withContext(NonCancellable) {
             user.updateProfile(userProfileChangeRequest { displayName = name.trim() }).await()
-            auth.useAppLanguage()
-            user.sendEmailVerification().await()
+            sendOwnVerification(user)
         }
         publish()!!
+    }
+
+    /**
+     * The app's own verification mail. A failure is kept for Verify email (A53-2: Resend ready at
+     * once, with the reason), then thrown on, as before.
+     */
+    private suspend fun sendOwnVerification(user: FirebaseUser) {
+        try {
+            auth.useAppLanguage()
+            user.sendEmailVerification().await()
+            ownSendError.value = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ownSendError.value = CrashReports.appError(e)
+            throw e
+        }
     }
 
     override suspend fun signInWithGoogle(idToken: String): AppResult<AuthUser> = appResultOf {
@@ -182,6 +208,7 @@ class FirebaseAuthRepository @Inject constructor(
         return appResultOf {
             auth.useAppLanguage()
             user.sendEmailVerification().await()
+            ownSendError.value = null
         }
     }
 
@@ -241,14 +268,10 @@ class FirebaseAuthRepository @Inject constructor(
             // A50 (the maintainer's Google test): Firebase can mark the email unconfirmed when a
             // password is added. The gate then shows Verify your email, which expects a mail on its
             // way: send it now, as at sign-up, before the gate moves on (it would cancel this). A
-            // failed send leaves the password added; Verify's Resend is there.
-            if (auth.currentUser?.isEmailVerified == false) {
-                withContext(NonCancellable) {
-                    runCatching {
-                        auth.useAppLanguage()
-                        auth.currentUser?.sendEmailVerification()?.await()
-                    }
-                }
+            // failed send leaves the password added, and Verify's Resend is ready at once (A53-2).
+            val unconfirmed = auth.currentUser?.takeIf { !it.isEmailVerified }
+            if (unconfirmed != null) {
+                withContext(NonCancellable) { runCatching { sendOwnVerification(unconfirmed) } }
             }
             AppResult.Success(publish()!!)
         } catch (e: CancellationException) {
@@ -313,6 +336,7 @@ class FirebaseAuthRepository @Inject constructor(
     override fun signOut() {
         auth.signOut()
         state.value = null
+        ownSendError.value = null
     }
 
     override suspend fun deleteUser(): AppResult<Unit> {

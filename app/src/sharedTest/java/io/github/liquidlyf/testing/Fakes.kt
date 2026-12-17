@@ -88,6 +88,9 @@ class FakeAuthRepository : AuthRepository {
     override val authState: StateFlow<AuthUser?> = state
     override val emailSender = "noreply@demo-liquidlyf.firebaseapp.com"
     override val claims = MutableStateFlow(io.github.liquidlyf.core.data.auth.Claims())
+
+    /** A53-2: set it to say the app's own verification mail didn't go. */
+    override val ownVerificationError = MutableStateFlow<AppError?>(null)
     private var current: String? = null
 
     private fun <T> result(block: () -> AppResult<T>): AppResult<T> =

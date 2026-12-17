@@ -247,6 +247,36 @@ class AuthViewModelsTest {
     }
 
     @Test
+    fun `when the app's own mail didn't go, Resend is ready at once and says why (A53-2)`() = test {
+        // Add password's automatic send failed before the page opened.
+        auth.ownVerificationError.value = AppError.Network
+        val session = FakeSessionManager(SessionState.Unverified(TestData.user(verified = false)))
+        val vm = VerifyEmailViewModel(auth, session)
+        runCurrent()
+        assertEquals(0, vm.uiState.value.resendIn)
+        assertEquals(AppError.Network.messageRes, vm.uiState.value.message)
+        vm.resend()
+        runCurrent()
+        // A manual Resend waits as before.
+        assertEquals(60, vm.uiState.value.resendIn)
+    }
+
+    @Test
+    fun `a failure that comes after the page opened stops the wait (sign-up)`() = test {
+        val session = FakeSessionManager(SessionState.Unverified(TestData.user(verified = false)))
+        val vm = VerifyEmailViewModel(auth, session)
+        runCurrent()
+        assertEquals(60, vm.uiState.value.resendIn)
+        advanceTimeBy(5_001)
+        auth.ownVerificationError.value = AppError.Network
+        runCurrent()
+        assertEquals(0, vm.uiState.value.resendIn)
+        assertEquals(AppError.Network.messageRes, vm.uiState.value.message)
+        advanceTimeBy(10_000)
+        assertEquals(0, vm.uiState.value.resendIn)
+    }
+
+    @Test
     fun `I've verified moves on only when the email really is verified`() = test {
         auth.signUpEmail("Rahim", "rahim@example.test", "long-enough")
         val session = FakeSessionManager(SessionState.Unverified(auth.authState.value!!))
