@@ -28,8 +28,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -574,6 +576,65 @@ class AccessibilityLabelsTest {
             )
         }
         assertControlsAreLabelledAndBigEnough("Profile")
+    }
+
+    /**
+     * D36: each medal is one button, read once as "{name}, earned. {what it means}" or "{name}, not
+     * earned yet, 2 of 3"; "see details" is its click label, so TalkBack says "Double-tap to see
+     * details" itself and the description doesn't repeat it. The section title is one heading with
+     * the count. A tap opens the medal's sheet, with its name as a heading.
+     */
+    @Test
+    fun profileBadgesAreOneButtonEach() {
+        val me = TestData.profile().copy(lastDonationAt = TestData.NOW.minus(java.time.Duration.ofDays(30)), donationCount = 2)
+        val eligibility = EligibilityCalculator().evaluate(me, TestData.NOW)!!
+        val history = listOf(
+            io.github.liquidlyf.core.model.Donation("r1", TestData.NOW.minus(java.time.Duration.ofDays(30)), io.github.liquidlyf.core.model.BloodComponent.WHOLE_BLOOD,
+                null, requestId = "r1", verified = true, source = io.github.liquidlyf.core.model.DonationSource.REQUEST, createdAt = TestData.NOW),
+            io.github.liquidlyf.core.model.Donation("s1", TestData.NOW.minus(java.time.Duration.ofDays(400)), io.github.liquidlyf.core.model.BloodComponent.WHOLE_BLOOD,
+                null, requestId = null, verified = false, source = io.github.liquidlyf.core.model.DonationSource.SELF, createdAt = TestData.NOW),
+        )
+        val calc = io.github.liquidlyf.core.domain.BadgeCalculator()
+        show {
+            io.github.liquidlyf.feature.profile.ProfileScreen(
+                io.github.liquidlyf.feature.profile.ProfileUiState(
+                    profile = me, eligibility = eligibility, donations = history, geo = geo,
+                    badges = calc.badges(history, me.gender, rapidResponder = true, TestData.NOW), impact = calc.impact(history),
+                ),
+                onEditProfile = {}, onOpenSettings = {}, onAddDonation = {}, onRemoveDonation = {}, onRetry = {}, now = TestData.NOW,
+            )
+        }
+        val s = { id: Int, args: Array<Any> -> context.getString(id, *args) }
+        val name = { id: Int -> context.getString(id) }
+        // 2 donations and Rapid responder: First drop and Rapid responder earned.
+        val spoken = listOf(
+            s(R.string.badge_talk_earned, arrayOf(name(R.string.badge_first_drop), name(R.string.badge_first_drop_desc))),
+            s(R.string.badge_talk_not_yet_progress, arrayOf(name(R.string.badge_life_saver), s(R.string.badge_progress, arrayOf(2, 3)))),
+            s(R.string.badge_talk_not_yet_progress, arrayOf(name(R.string.badge_hero), s(R.string.badge_progress, arrayOf(2, 5)))),
+            s(R.string.badge_talk_not_yet_progress, arrayOf(name(R.string.badge_legend), s(R.string.badge_progress, arrayOf(2, 10)))),
+            s(R.string.badge_talk_earned, arrayOf(name(R.string.badge_rapid_responder), name(R.string.badge_rapid_responder_desc))),
+            s(R.string.badge_talk_not_yet, arrayOf(name(R.string.badge_regular))),
+        )
+        val seeDetails = name(R.string.action_see_details)
+        compose.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(hasContentDescription(spoken.last()))
+        spoken.forEach { cd ->
+            val node = compose.onAllNodes(hasContentDescription(cd)).fetchSemanticsNodes().singleOrNull()
+                ?: throw AssertionError("No single medal reads \"$cd\"")
+            assertEquals(cd, Role.Button, node.config.getOrNull(SemanticsProperties.Role))
+            assertEquals(cd, seeDetails, node.config.getOrNull(SemanticsActions.OnClick)?.label)
+            assertTrue("\"$cd\" repeats the click label", seeDetails !in cd)
+        }
+        val heading = compose.onAllNodes(androidx.compose.ui.test.isHeading() and hasText(name(R.string.profile_badges_title)))
+            .fetchSemanticsNodes().single()
+        assertTrue(
+            "The heading has the count",
+            heading.config[SemanticsProperties.Text].any { it.text == s(R.string.badges_earned_count, arrayOf(2, 6)) },
+        )
+        compose.onAllNodes(hasContentDescription(spoken[1])).onFirst().performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(androidx.compose.ui.test.isHeading() and hasText(name(R.string.badge_life_saver))).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithText(name(R.string.badge_how_to_earn)).assertCountEquals(1)
     }
 
     @Test

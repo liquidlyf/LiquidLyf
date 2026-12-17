@@ -1139,8 +1139,42 @@ class ScreenGalleryTest {
         val screen = { state: ProfileUiState -> @Composable { ProfileScreen(state, {}, {}, {}, {}, {}, now = now) } }
         val newUser = ProfileUiState(profile = me, eligibility = eligibility(me), donations = emptyList(), geo = geo)
         val tab = TopLevelDestination.PROFILE
+        // D36: the badges with all 6 earned, Regular grey again, and one sheet of each kind.
+        val calc = BadgeCalculator()
+        val withHistory = { p: UserProfile, donations: List<Donation>, rapid: Boolean ->
+            ProfileUiState(
+                profile = p, eligibility = eligibility(p), donations = donations, geo = geo,
+                badges = calc.badges(donations, p.gender, rapid, now), impact = calc.impact(donations),
+            )
+        }
+        val filled = withHistory(donorMe, history, false)
+        // 10 donations 100 days apart, the latest 40 days ago, and an offer within 15 minutes.
+        val tenGifts = (0 until 10).map { i ->
+            Donation(
+                "g$i", now.minus(Duration.ofDays(40L + 100L * i)), BloodComponent.WHOLE_BLOOD, hospital.takeIf { i % 2 == 0 },
+                requestId = "r$i".takeIf { i < 7 }, verified = i < 7, source = if (i < 7) DonationSource.REQUEST else DonationSource.SELF, createdAt = now,
+            )
+        }
+        val allSix = withHistory(donorMe.copy(donationCount = 10, verifiedDonations = 7), tenGifts, true)
+        // A run of 3, but the latest over 8 months ago: Regular is grey again.
+        val lapsed = history.mapIndexed { i, d -> d.copy(donatedAt = now.minus(Duration.ofDays(300L + 150L * i))) }
+        val greyRegular = withHistory(donorMe.copy(lastDonationAt = now.minus(Duration.ofDays(300))), lapsed, false)
+        val medal = { badgeName: Int ->
+            val open: Steps.() -> Unit = { waitForText("Nusrat Jahan"); tapOn(hasContentDescription(str(badgeName), substring = true) and hasClickAction()) }
+            open
+        }
         gallery(
             Shot("profile-filled", tab, content = profileRoute(donorMe)),
+            Shot("profile-badges-all", tab, content = screen(allSix)),
+            Shot("profile-badges-regular-grey", tab, content = screen(greyRegular)),
+            Shot("profile-badge-sheet-earned", tab, overlay = true, scrollIn = { sheetWith(R.string.badge_what_it_means) },
+                prepare = medal(R.string.badge_life_saver), content = screen(filled)),
+            Shot("profile-badge-sheet-progress", tab, overlay = true, scrollIn = { sheetWith(R.string.badge_how_to_earn) },
+                prepare = medal(R.string.badge_hero), content = screen(filled)),
+            Shot("profile-badge-sheet-rapid", tab, overlay = true, scrollIn = { sheetWith(R.string.badge_how_to_earn) },
+                prepare = medal(R.string.badge_rapid_responder), content = screen(filled)),
+            Shot("profile-badge-sheet-regular", tab, overlay = true, scrollIn = { sheetWith(R.string.badge_what_it_means) },
+                prepare = medal(R.string.badge_regular), content = screen(filled)),
             Shot("profile-new-user", tab, content = screen(newUser)),
             Shot("profile-not-donor", tab, content = screen(ProfileUiState(profile = requesterOnly(me), eligibility = null, donations = emptyList(), geo = geo))),
             Shot("profile-loading", tab, animated = true, content = screen(ProfileUiState())),

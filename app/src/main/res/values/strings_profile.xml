@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Phase 6: the Profile tab (6.3), "Add a past donation" (6.4), badges (6.5) and "Share LiquidLyf" (6.6). -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Header -->
     <string name="profile_email_verified">Email verified</string>
     <string name="profile_phone_verified">Phone verified</string>
@@ -33,9 +33,39 @@
     <string name="profile_impact_first">Your first donation can help up to 3 people.</string>
     <string name="profile_impact_lives_info">One whole-blood donation can help up to 3 people, so this is the most it could be.</string>
 
-    <!-- Badges -->
+    <!-- Badges: D36, all 6 as medals (the maintainer, 18 Dec 2026; the Bangla with P's changes) -->
     <string name="profile_badges_title">Badges</string>
-    <string name="profile_badges_none">Your first donation earns the First drop badge.</string>
+    <!-- Beside the title: "3 of 6 earned". -->
+    <string name="badges_earned_count" tools:ignore="PluralsCandidate">%1$d of %2$d earned</string>
+    <!-- The line above the medals. -->
+    <string name="badges_next_first">Your first donation earns First drop.</string>
+    <plurals name="badges_next_more">
+        <item quantity="one">Donate %1$d more time to earn your next badge, \"%2$s\".</item>
+        <item quantity="other">Donate %1$d more times to earn your next badge, \"%2$s\".</item>
+    </plurals>
+    <string name="badges_all_earned">You\'ve earned all 6 badges. Thank you for giving!</string>
+    <!-- Under a medal, and in its sheet. -->
+    <string name="badge_earned">Earned</string>
+    <string name="badge_not_yet">Not yet</string>
+    <!-- A count badge not earned yet: "3 of 5" (donations). -->
+    <string name="badge_progress">%1$d of %2$d</string>
+    <string name="badge_to_go" tools:ignore="PluralsCandidate">%1$d more to go</string>
+    <!-- The sheet. Regular's date is the 3rd donation of its current run, so it has no "your …" part. -->
+    <string name="badge_earned_on">Earned on %1$s</string>
+    <string name="badge_earned_on_nth">Earned on %1$s · your %2$s donation</string>
+    <string name="badge_ordinal_1">1st</string>
+    <string name="badge_ordinal_3">3rd</string>
+    <string name="badge_ordinal_5">5th</string>
+    <string name="badge_ordinal_10">10th</string>
+    <string name="badge_what_it_means">What it means</string>
+    <string name="badge_how_to_earn">How to earn it</string>
+    <string name="badge_rapid_responder_how">Offer to donate within 15 minutes of a request being posted.</string>
+    <string name="badge_regular_how">Donate 3 times in a row, each within 8 months of the one before. To keep the badge, donate at least once every 8 months.</string>
+    <!-- TalkBack, one per medal; "Double-tap to see details" comes from TalkBack itself (action_see_details). -->
+    <string name="badge_talk_earned">%1$s, earned. %2$s</string>
+    <string name="badge_talk_not_yet">%1$s, not earned yet</string>
+    <string name="badge_talk_not_yet_progress">%1$s, not earned yet, %2$s</string>
+    <string name="action_see_details">see details</string>
     <string name="badge_first_drop">First drop</string>
     <string name="badge_first_drop_desc">Your first donation</string>
     <string name="badge_life_saver">Life saver</string>

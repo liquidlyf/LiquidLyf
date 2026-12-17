@@ -42,8 +42,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -58,7 +56,6 @@ import io.github.liquidlyf.core.designsystem.components.LLCard
 import io.github.liquidlyf.core.designsystem.components.LLSwitchRow
 import io.github.liquidlyf.core.designsystem.components.listingBlock
 import io.github.liquidlyf.core.designsystem.components.listingBlockText
-import io.github.liquidlyf.core.designsystem.components.LLTag
 import io.github.liquidlyf.core.designsystem.components.isLargeText
 import io.github.liquidlyf.core.designsystem.components.showAppMessage
 import io.github.liquidlyf.core.designsystem.numberText
@@ -75,6 +72,7 @@ import io.github.liquidlyf.core.designsystem.dateText
 import io.github.liquidlyf.core.designsystem.labelRes
 import io.github.liquidlyf.core.designsystem.screenGutter
 import io.github.liquidlyf.core.domain.Badge
+import io.github.liquidlyf.core.domain.BadgeShelfCalculator
 import io.github.liquidlyf.core.domain.IneligibleReason
 import io.github.liquidlyf.core.model.Donation
 import io.github.liquidlyf.core.model.DonationSource
@@ -153,6 +151,11 @@ internal fun ProfileScreen(
 ) {
     var toRemove by remember { mutableStateOf<Donation?>(null) }
     var askListing by rememberSaveable { mutableStateOf(false) }
+    // D36: the medal whose sheet is open.
+    var openBadge by rememberSaveable { mutableStateOf<Badge?>(null) }
+    val shelf = remember(state.badges, state.donations, state.profile?.gender) {
+        BadgeShelfCalculator().shelf(state.badges, state.donations.orEmpty(), state.profile?.gender)
+    }
     // N1: the last 3 donations first; "Load more" shows the older ones.
     var showAllDonations by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -178,8 +181,8 @@ internal fun ProfileScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = screenGutter(), vertical = Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                // N1: you, your donor status, your donations, your impact, your badges: what you
-                // change comes before what you only look at.
+                // N1: you, your donor status, your donations, your impact: what you change comes
+                // before what you only look at. D36: the badges come before the history.
                 // D1: someone who isn't a donor yet sees "Want to donate too?" instead of the donor parts.
                 if (!p.hasDonorDetails) {
                     item { HeaderCard(state, onEditProfile) }
@@ -197,6 +200,12 @@ internal fun ProfileScreen(
                         )
                     }
                 }
+                val donations = state.donations
+                // P2-10: the badges and numbers come from the history, so only once it's loaded
+                // ("0 donations" while it failed told the person their record was empty).
+                if (donations != null) {
+                    item(key = "badges") { BadgesSection(shelf, onOpen = { openBadge = it }) }
+                }
                 item { SectionHeader(stringResource(R.string.profile_history_title)) }
                 // Adding a past donation sets the next date, so it comes first (N1).
                 item {
@@ -210,7 +219,6 @@ internal fun ProfileScreen(
                         Text(stringResource(R.string.action_add_past_donation))
                     }
                 }
-                val donations = state.donations
                 when {
                     // STATE-05: the shared error state, like every other screen.
                     donations == null && state.donationsFailed -> item {
@@ -234,12 +242,8 @@ internal fun ProfileScreen(
                         }
                     }
                 }
-                // P2-10: the numbers and badges come from the history, so only once it's loaded
-                // ("0 donations" while it failed told the person their record was empty).
                 if (donations != null) {
                     item { ImpactCard(state) }
-                    item { SectionHeader(stringResource(R.string.profile_badges_title)) }
-                    item { BadgesRow(state.badges) }
                 }
                 // "Share LiquidLyf" moved to Settings → About (N5, OK'd 18 Nov 02:11).
             }
@@ -256,6 +260,7 @@ internal fun ProfileScreen(
             onDismiss = { askListing = false },
         )
     }
+    openBadge?.let { b -> shelf.medals.firstOrNull { it.badge == b }?.let { BadgeSheet(it, onDismiss = { openBadge = null }) } }
     toRemove?.let { d ->
         AlertDialog(
             onDismissRequest = { toRemove = null },
@@ -409,22 +414,6 @@ private fun Stat(value: Int, @StringRes label: Int, modifier: Modifier = Modifie
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BadgesRow(badges: List<Badge>) {
-    if (badges.isEmpty()) {
-        Text(stringResource(R.string.profile_badges_none), style = MaterialTheme.typography.bodyMedium)
-        return
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        badges.forEach { b ->
-            val name = stringResource(b.nameRes)
-            val desc = stringResource(b.descriptionRes)
-            LLTag(name, b.icon, modifier = Modifier.clearAndSetSemantics { contentDescription = "$name: $desc" })
-        }
-    }
-}
-
 @Composable
 private fun DonationRow(d: Donation, canRemove: Boolean, onRemove: () -> Unit) {
     val component = stringResource(d.component.labelRes)
@@ -449,37 +438,6 @@ private fun DonationRow(d: Donation, canRemove: Boolean, onRemove: () -> Unit) {
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }
-
-private val Badge.nameRes: Int
-    get() = when (this) {
-        Badge.FIRST_DROP -> R.string.badge_first_drop
-        Badge.LIFE_SAVER -> R.string.badge_life_saver
-        Badge.HERO -> R.string.badge_hero
-        Badge.LEGEND -> R.string.badge_legend
-        Badge.RAPID_RESPONDER -> R.string.badge_rapid_responder
-        Badge.REGULAR -> R.string.badge_regular
-    }
-
-private val Badge.descriptionRes: Int
-    get() = when (this) {
-        Badge.FIRST_DROP -> R.string.badge_first_drop_desc
-        Badge.LIFE_SAVER -> R.string.badge_life_saver_desc
-        Badge.HERO -> R.string.badge_hero_desc
-        Badge.LEGEND -> R.string.badge_legend_desc
-        Badge.RAPID_RESPONDER -> R.string.badge_rapid_responder_desc
-        Badge.REGULAR -> R.string.badge_regular_desc
-    }
-
-/** Each badge its own icon (COLOR-01: all six used the same heart on a cyan pill). */
-private val Badge.icon: Int
-    get() = when (this) {
-        Badge.FIRST_DROP -> LLIcons.BloodDrop
-        Badge.LIFE_SAVER -> LLIcons.Favorite
-        Badge.HERO -> LLIcons.Shield
-        Badge.LEGEND -> LLIcons.Premium
-        Badge.RAPID_RESPONDER -> LLIcons.Bolt
-        Badge.REGULAR -> LLIcons.EventRepeat
-    }
 
 /** N1: the donation history shows this many before "Load more". */
 private const val RECENT_DONATIONS = 3

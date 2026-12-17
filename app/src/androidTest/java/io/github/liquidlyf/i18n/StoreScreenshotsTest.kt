@@ -210,9 +210,9 @@ class StoreScreenshotsTest {
             Donation("d3", now.minus(Duration.ofDays(420)), BloodComponent.PLATELETS, null, requestId = null, verified = false, source = DonationSource.SELF, createdAt = now),
         )
         val calc = BadgeCalculator()
-        // The impact card is below the first screen since N1 put the history before it: wait for
-        // something the picture shows.
-        both("profile", R.string.profile_history_title, tab = TopLevelDestination.PROFILE) {
+        // Wait for something the first screen shows: since D36 the badges come before the history,
+        // which can be below it.
+        both("profile", R.string.profile_badges_title, tab = TopLevelDestination.PROFILE) {
             ProfileScreen(
                 ProfileUiState(
                     profile = donor, eligibility = eligibility, donations = history, geo = geo,
